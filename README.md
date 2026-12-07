@@ -25,24 +25,25 @@ Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Kafka · Flyway · Spring Modulit
 
 - **Transactional outbox.** `TransferCompleted` is stored in the transfer's transaction and sent to Kafka after commit;
   rollbacks never emit, and failed sends are retried every 30 s until acked.
-- **Idempotent consumer.** The `reporting` module builds per-day volumes, claiming each event id in the same transaction
-  as its effect, so redeliveries count once. Unreadable records go to a dead-letter topic.
+- **Idempotent consumer.** The `reporting` module builds per-day volumes a poll at a time, claiming the event ids in the
+  same transaction as their effect, so redeliveries count once. Unreadable records go to a dead-letter topic.
 - **Reconciliation.** Every 5 minutes one SQL snapshot compares each balance with the sum of its postings; a difference
   shows on a gauge and turns the `reconciliation` health component DOWN.
 - **Observability.** Prometheus metrics (`metrics:read` scope), OpenTelemetry traces through Kafka, JSON logs with ids.
 
 ## Performance
 
-Measured with `src/gatling` (closed model, 60 s per run after a warm-up, random transfers between 1,000 funded
-accounts) against the compose stack on an Apple M3 Pro (12 cores, 18 GB; Docker VM 12 CPUs, 8 GB), Gatling included.
+Measured with `src/gatling` against the compose stack on an Apple M3 Pro (12 cores, 18 GB; Docker VM 12 CPUs, 8 GB),
+Gatling on the same machine: closed model, 60 s per run after a warm-up, random transfers among 1,000 funded accounts.
 
 | Concurrent clients | Transfers/s | p50   | p95   | p99    | Failed |
 |--------------------|-------------|-------|-------|--------|--------|
-| 16                 | 1,785       | 7 ms  | 16 ms | 25 ms  | 0      |
-| 32                 | 1,835       | 14 ms | 36 ms | 56 ms  | 0      |
-| 64                 | 1,725       | 30 ms | 82 ms | 125 ms | 0      |
+| 16                 | 1,678       | 8 ms  | 16 ms | 22 ms  | 0      |
+| 32                 | 1,576       | 17 ms | 42 ms | 65 ms  | 0      |
+| 64                 | 1,731       | 32 ms | 78 ms | 110 ms | 0      |
 
-Afterwards (426,817 transfers): 0 reconciliation mismatches; the lagging consumer then counted each exactly once.
+After 348,604 transfers: 0 reconciliation mismatches, each transfer counted once by the consumer, which sampled every
+5 s was at most 381 events behind the ledger.
 
 ## Run it
 
