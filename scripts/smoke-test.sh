@@ -41,5 +41,6 @@ done
 [ "$after" -gt "$before" ] || { echo "the transfer event never reached the daily volume report" >&2; exit 1; }
 echo "daily volume for $today went from $before to $after transfers"
 
-curl -fs -H "$auth" "$base/actuator/prometheus" | grep -q '^settle_reconciliation_mismatched_accounts'
+metrics=$(curl -fs -H "$auth" "$base/actuator/prometheus")
+grep -q '^settle_reconciliation_mismatched_accounts' <<<"$metrics"
 echo "smoke test passed"
