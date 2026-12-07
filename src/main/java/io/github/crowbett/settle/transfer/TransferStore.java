@@ -22,9 +22,17 @@ class TransferStore {
 
     record Stored(TransferView view, String requestHash) {}
 
+    /** What a write did: made a transfer, or found the one an earlier request with the same key made. */
+    sealed interface Write {
+        record Done(TransferView view) implements Write {}
+
+        record Earlier(Stored stored) implements Write {}
+    }
+
     private final TransferRepository transfers;
     private final PostingRepository postings;
     private final OpenPendingTransfers openPending;
+    private final IdempotencyLocks locks;
     private final AccountService accounts;
     private final AuditLog audit;
     private final ApplicationEventPublisher events;
@@ -34,6 +42,7 @@ class TransferStore {
             TransferRepository transfers,
             PostingRepository postings,
             OpenPendingTransfers openPending,
+            IdempotencyLocks locks,
             AccountService accounts,
             AuditLog audit,
             ApplicationEventPublisher events,
@@ -41,6 +50,7 @@ class TransferStore {
         this.transfers = transfers;
         this.postings = postings;
         this.openPending = openPending;
+        this.locks = locks;
         this.accounts = accounts;
         this.audit = audit;
         this.events = events;
@@ -49,10 +59,15 @@ class TransferStore {
 
     /**
      * Moves the money, or for a pending transfer reserves it, journals it and records it in the audit trail, all in
-     * one transaction, publishing {@link TransferCompleted} if money moved.
+     * one transaction, publishing {@link TransferCompleted} if money moved. Holds the key's lock first, so if a request
+     * with the same key got there first this returns its transfer and changes nothing.
      */
     @Transactional
-    TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
+    Write insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
+        var earlier = lockKey(clientId, idempotencyKey);
+        if (earlier.isPresent()) {
+            return new Write.Earlier(earlier.get());
+        }
         accounts.requireOwned(command.sourceAccountId(), clientId);
         Money amount = Money.of(command.amount(), command.currency());
         Transfer transfer = Transfer.create(clientId, idempotencyKey, requestHash, command, clock.instant());
@@ -74,16 +89,21 @@ class TransferStore {
             events.publishEvent(TransferCompleted.of(clientId, created));
         }
         audit.record(AuditEvent.success(clientId, "transfer.create", "transfer/" + created.id()));
-        return created;
+        return new Write.Done(created);
     }
 
     /**
      * Posts or voids a pending transfer the client owns, in one transaction: claims it, releases what it reserved,
      * moves the posted amount, and journals the resolution. Throws if it is not pending, already resolved, expired, or
-     * the post asks for more than it holds.
+     * the post asks for more than it holds. Like {@link #insert}, returns the earlier transfer if a request with the
+     * same key got there first.
      */
     @Transactional
-    TransferView resolve(String clientId, String idempotencyKey, String requestHash, ResolvePendingTransfer command) {
+    Write resolve(String clientId, String idempotencyKey, String requestHash, ResolvePendingTransfer command) {
+        var earlier = lockKey(clientId, idempotencyKey);
+        if (earlier.isPresent()) {
+            return new Write.Earlier(earlier.get());
+        }
         UUID pendingId = command.pendingId();
         Transfer pending = transfers.findById(pendingId).orElseThrow(() -> new TransferNotFoundException(pendingId));
         if (!accounts.ownsAny(clientId, List.of(pending.sourceAccountId()))) {
@@ -108,7 +128,18 @@ class TransferStore {
                 settle(pending, pending.resolve(command.type(), amount, idempotencyKey, requestHash, now));
         String action = command.type() == TransferType.POST ? "transfer.post" : "transfer.void";
         audit.record(AuditEvent.success(clientId, action, "transfer/" + resolution.id()));
-        return resolution;
+        return new Write.Done(resolution);
+    }
+
+    /**
+     * Takes the lock for the key, then looks for a transfer an earlier request made with it. Read after the lock, so
+     * it sees anything a request holding the lock before us committed.
+     */
+    private Optional<Stored> lockKey(String clientId, String idempotencyKey) {
+        locks.lock(clientId, idempotencyKey);
+        return transfers
+                .findByClientIdAndIdempotencyKey(clientId, idempotencyKey)
+                .map(t -> new Stored(t.toView(), t.requestHash()));
     }
 
     /**

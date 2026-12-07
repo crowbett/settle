@@ -25,8 +25,8 @@ public class TransferService {
     /**
      * Moves money exactly once per client and idempotency key. A retry with the same key and payload returns the
      * original transfer; the same key with a different payload is rejected. Keys are scoped to {@code clientId}, so
-     * clients cannot collide with or replay each other's transfers. Not transactional itself: when two requests race
-     * on one key, the loser's transaction rolls back on the unique constraint and it then reads the winner's result.
+     * clients cannot collide with or replay each other's transfers. Requests racing on one key take turns on the key's
+     * lock, so each one after the first replays the first's transfer; the unique constraint backs that up.
      */
     public TransferResult create(String clientId, String idempotencyKey, CreateTransfer command) {
         String requestHash = command.fingerprint();
@@ -35,16 +35,21 @@ public class TransferService {
             return replay(idempotencyKey, requestHash, existing.get());
         }
         try {
-            TransferView created = store.insert(clientId, idempotencyKey, requestHash, command);
-            log.info(
-                    "Transfer {} {} {} {} from {} to {}",
-                    created.id(),
-                    created.type() == TransferType.PENDING ? "reserved" : "moved",
-                    created.amount(),
-                    created.currency(),
-                    created.sourceAccountId(),
-                    created.destinationAccountId());
-            return new TransferResult(created, false);
+            return switch (store.insert(clientId, idempotencyKey, requestHash, command)) {
+                case TransferStore.Write.Earlier(TransferStore.Stored earlier) ->
+                    replay(idempotencyKey, requestHash, earlier);
+                case TransferStore.Write.Done(TransferView created) -> {
+                    log.info(
+                            "Transfer {} {} {} {} from {} to {}",
+                            created.id(),
+                            created.type() == TransferType.PENDING ? "reserved" : "moved",
+                            created.amount(),
+                            created.currency(),
+                            created.sourceAccountId(),
+                            created.destinationAccountId());
+                    yield new TransferResult(created, false);
+                }
+            };
         } catch (DataIntegrityViolationException e) {
             TransferStore.Stored winner =
                     store.findByIdempotencyKey(clientId, idempotencyKey).orElseThrow(() -> e);
@@ -73,15 +78,20 @@ public class TransferService {
             return replay(idempotencyKey, requestHash, existing.get());
         }
         try {
-            TransferView resolution = store.resolve(clientId, idempotencyKey, requestHash, command);
-            log.info(
-                    "Pending transfer {} resolved by {} transfer {} of {} {}",
-                    command.pendingId(),
-                    resolution.type(),
-                    resolution.id(),
-                    resolution.amount(),
-                    resolution.currency());
-            return new TransferResult(resolution, false);
+            return switch (store.resolve(clientId, idempotencyKey, requestHash, command)) {
+                case TransferStore.Write.Earlier(TransferStore.Stored earlier) ->
+                    replay(idempotencyKey, requestHash, earlier);
+                case TransferStore.Write.Done(TransferView resolution) -> {
+                    log.info(
+                            "Pending transfer {} resolved by {} transfer {} of {} {}",
+                            command.pendingId(),
+                            resolution.type(),
+                            resolution.id(),
+                            resolution.amount(),
+                            resolution.currency());
+                    yield new TransferResult(resolution, false);
+                }
+            };
         } catch (DataIntegrityViolationException e) {
             // Either a racing request with the same key won, or, should the claim ever let two through, the unique
             // index on pending_id stopped the second resolution.

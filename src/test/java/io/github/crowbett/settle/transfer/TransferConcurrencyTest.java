@@ -6,11 +6,13 @@ import io.github.crowbett.settle.IntegrationTest;
 import io.github.crowbett.settle.account.AccountKind;
 import io.github.crowbett.settle.account.AccountService;
 import io.github.crowbett.settle.account.InsufficientFundsException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -117,6 +119,53 @@ class TransferConcurrencyTest {
         assertThat(ids).hasSize(1);
         assertThat(results).filteredOn(r -> !r.replayed()).hasSize(1);
         assertThat(accounts.get(alice, CLIENT).balance()).isEqualTo(500);
+    }
+
+    /**
+     * The same request racing itself from a wallet that holds exactly its amount. Every racer but the first must replay
+     * the first's transfer: refusing one for insufficient funds would tell a client that retried a transfer which
+     * succeeded that it failed.
+     */
+    @Test
+    void racingRequestsWithOneKeyReplayEvenWhenTheFirstSpendsEverything() throws Exception {
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
+        for (int round = 0; round < 10; round++) {
+            UUID alice =
+                    accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
+            UUID bob = accounts.open(CLIENT, "bob", "USD", AccountKind.CUSTOMER).id();
+            transfers.create(CLIENT, key(), new CreateTransfer(treasury, alice, 500, "USD", null));
+            String key = key();
+            CreateTransfer command = round % 2 == 0
+                    ? new CreateTransfer(alice, bob, 500, "USD", "all of it")
+                    : CreateTransfer.pending(alice, bob, 500, "USD", "all of it", Duration.ofHours(1));
+
+            List<TransferResult> results = raceAll(16, () -> transfers.create(CLIENT, key, command));
+
+            assertThat(results.stream().map(r -> r.transfer().id()).distinct()).hasSize(1);
+            assertThat(results).filteredOn(r -> !r.replayed()).hasSize(1);
+            assertThat(accounts.get(alice, CLIENT).availableBalance()).isZero();
+        }
+    }
+
+    /** Runs {@code count} copies of {@code call} at once, as near as threads allow; any exception fails the test. */
+    static <T> List<T> raceAll(int count, Callable<T> call) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<T>> futures = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(count)) {
+            for (int i = 0; i < count; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        }
     }
 
     private long postingSum(UUID account) {

@@ -10,8 +10,8 @@ Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Kafka · Flyway · Spring Modulit
 ## Guarantees
 
 - **Double entry.** Every transfer posts a debit and credit that sum to zero; balances update in the same transaction.
-- **Exactly once.** `POST /transfers` requires an `Idempotency-Key`: a retry returns the original transfer
-  (`Idempotent-Replayed: true`), a different body is rejected, and racing duplicates lose to a unique constraint.
+- **Exactly once.** Transfers, posts and voids require an `Idempotency-Key`: a retry, even one racing the original,
+  returns the original transfer (`Idempotent-Replayed: true`); a different body is rejected.
 - **No deadlocks, no overdrafts.** Accounts are row-locked in id order; customer accounts cannot go negative.
 - **Holds.** A pending transfer reserves funds until posted (in full or part), voided or expired, and resolves once.
 - **The database agrees.** Postgres triggers and constraints also reject unbalanced transfers, edits to history,

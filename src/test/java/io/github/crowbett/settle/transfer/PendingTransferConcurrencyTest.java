@@ -160,6 +160,30 @@ class PendingTransferConcurrencyTest {
         return done;
     }
 
+    /**
+     * One post racing itself under one key. The first resolves the hold; every other must replay that post, not be
+     * told the hold was already resolved, or a client retrying its own post would think someone else resolved it.
+     */
+    @Test
+    void racingPostsWithOneKeyAllReplayTheFirst() throws Exception {
+        UUID treasury = open("treasury", AccountKind.SYSTEM);
+        for (int round = 0; round < 10; round++) {
+            UUID alice = open("alice", AccountKind.CUSTOMER);
+            UUID bob = open("bob", AccountKind.CUSTOMER);
+            transfers.create(CLIENT, key(), new CreateTransfer(treasury, alice, 100, "USD", null));
+            UUID pending = hold(alice, bob, 100).id();
+            String key = key();
+
+            List<TransferResult> results =
+                    TransferConcurrencyTest.raceAll(8, () -> transfers.post(CLIENT, key, pending, 60L));
+
+            assertThat(results.stream().map(r -> r.transfer().id()).distinct()).hasSize(1);
+            assertThat(results).filteredOn(r -> !r.replayed()).hasSize(1);
+            assertThat(accounts.get(bob, CLIENT).balance()).isEqualTo(60);
+            assertThat(accounts.get(alice, CLIENT).balance()).isEqualTo(40);
+        }
+    }
+
     private static Callable<Outcome> race(CountDownLatch start, Callable<TransferResult> resolution) {
         return () -> {
             start.await();
