@@ -12,7 +12,8 @@ plugins {
 }
 
 group = "io.github.crowbett"
-version = "0.1.0-SNAPSHOT"
+// Releases pass the version from their tag (see .github/workflows/release.yml); local builds are snapshots.
+version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
 description = "Double-entry ledger and payments API"
 
 java {
@@ -98,6 +99,8 @@ tasks.bootRun {
 // ./gradlew bootBuildImage builds settle:latest with Cloud Native Buildpacks; compose.yaml runs it with --profile app.
 tasks.bootBuildImage {
     imageName = "settle"
+    // Links an image pushed to GitHub's container registry to this repository.
+    environment.put("BP_OCI_SOURCE", "https://github.com/crowbett/settle")
 }
 
 // The load test is run by hand (see README), but it must always compile.
