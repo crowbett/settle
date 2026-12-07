@@ -36,8 +36,14 @@ class SecurityConfiguration {
 
     @Bean
     @Order(1)
-    SecurityFilterChain authorizationServerChain(HttpSecurity http) {
-        http.oauth2AuthorizationServer(server -> http.securityMatcher(server.getEndpointsMatcher()))
+    SecurityFilterChain authorizationServerChain(HttpSecurity http, TokenRequestAuditor tokenRequests) {
+        http.oauth2AuthorizationServer(server -> {
+                    http.securityMatcher(server.getEndpointsMatcher());
+                    server.clientAuthentication(
+                            clients -> clients.authenticationSuccessHandler(tokenRequests::onClientAuthenticated)
+                                    .errorResponseHandler(tokenRequests));
+                    server.tokenEndpoint(tokens -> tokens.errorResponseHandler(tokenRequests));
+                })
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
         return http.build();
     }

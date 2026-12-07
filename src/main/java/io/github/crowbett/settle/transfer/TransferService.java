@@ -40,9 +40,11 @@ public class TransferService {
 
     /** A transfer is visible to the owners of its two accounts and reported as missing to everyone else. */
     public TransferView get(UUID id, String clientId) {
-        return store.findById(id)
-                .filter(t -> accounts.ownsAny(clientId, List.of(t.sourceAccountId(), t.destinationAccountId())))
-                .orElseThrow(() -> new TransferNotFoundException(id));
+        TransferView transfer = store.findById(id).orElseThrow(() -> new TransferNotFoundException(id));
+        if (!accounts.ownsAny(clientId, List.of(transfer.sourceAccountId(), transfer.destinationAccountId()))) {
+            throw TransferNotFoundException.concealingDenial(id);
+        }
+        return transfer;
     }
 
     /** Returns up to {@code limit} postings on the client's account with a posting id greater than {@code after}. */

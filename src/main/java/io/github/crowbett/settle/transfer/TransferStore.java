@@ -2,6 +2,8 @@ package io.github.crowbett.settle.transfer;
 
 import io.github.crowbett.settle.account.AccountService;
 import io.github.crowbett.settle.account.BalanceChange;
+import io.github.crowbett.settle.audit.AuditEvent;
+import io.github.crowbett.settle.audit.AuditLog;
 import io.github.crowbett.settle.shared.Money;
 import java.time.Clock;
 import java.util.List;
@@ -20,15 +22,23 @@ class TransferStore {
     private final TransferRepository transfers;
     private final PostingRepository postings;
     private final AccountService accounts;
+    private final AuditLog audit;
     private final Clock clock;
 
-    TransferStore(TransferRepository transfers, PostingRepository postings, AccountService accounts, Clock clock) {
+    TransferStore(
+            TransferRepository transfers,
+            PostingRepository postings,
+            AccountService accounts,
+            AuditLog audit,
+            Clock clock) {
         this.transfers = transfers;
         this.postings = postings;
         this.accounts = accounts;
+        this.audit = audit;
         this.clock = clock;
     }
 
+    /** Moves the money, journals it and records it in the audit trail, all in one transaction. */
     @Transactional
     TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
         accounts.requireOwned(command.sourceAccountId(), clientId);
@@ -37,7 +47,9 @@ class TransferStore {
                 new BalanceChange(command.sourceAccountId(), amount.negate()),
                 new BalanceChange(command.destinationAccountId(), amount)));
         Transfer transfer = new Transfer(clientId, idempotencyKey, requestHash, command, clock.instant());
-        return transfers.saveAndFlush(transfer).toView();
+        TransferView created = transfers.saveAndFlush(transfer).toView();
+        audit.record(AuditEvent.success(clientId, "transfer.create", "transfer/" + created.id()));
+        return created;
     }
 
     @Transactional(readOnly = true)

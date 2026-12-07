@@ -11,9 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 
 interface AccountRepository extends JpaRepository<Account, UUID> {
 
-    Optional<Account> findByIdAndOwnerId(UUID id, String ownerId);
-
-    boolean existsByIdAndOwnerId(UUID id, String ownerId);
+    @Query("select a.ownerId from Account a where a.id = :id")
+    Optional<String> findOwnerIdById(UUID id);
 
     boolean existsByIdInAndOwnerId(Collection<UUID> ids, String ownerId);
 

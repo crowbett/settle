@@ -1,5 +1,7 @@
 package io.github.crowbett.settle.account;
 
+import io.github.crowbett.settle.audit.AuditEvent;
+import io.github.crowbett.settle.audit.AuditLog;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.Currency;
@@ -16,32 +18,40 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accounts;
+    private final AuditLog audit;
     private final Clock clock;
 
-    AccountService(AccountRepository accounts, Clock clock) {
+    AccountService(AccountRepository accounts, AuditLog audit, Clock clock) {
         this.accounts = accounts;
+        this.audit = audit;
         this.clock = clock;
     }
 
+    /** Opens the account and records it in the audit trail, atomically. */
     @Transactional
     public AccountView open(String ownerId, String name, String currencyCode, AccountKind kind) {
         Account account = new Account(ownerId, name, Currency.getInstance(currencyCode), kind, clock.instant());
-        return accounts.save(account).toView();
+        AccountView opened = accounts.save(account).toView();
+        audit.record(AuditEvent.success(ownerId, "account.open", "account/" + opened.id()));
+        return opened;
     }
 
     /** Another client's account is reported exactly like a missing one, so its existence is not revealed. */
     @Transactional(readOnly = true)
     public AccountView get(UUID id, String ownerId) {
-        return accounts.findByIdAndOwnerId(id, ownerId)
-                .map(Account::toView)
-                .orElseThrow(() -> new AccountNotFoundException(id));
+        Account account = accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
+        if (!account.isOwnedBy(ownerId)) {
+            throw AccountNotFoundException.concealingDenial(id);
+        }
+        return account.toView();
     }
 
     /** Throws {@link AccountNotFoundException} unless {@code ownerId} owns the account. */
     @Transactional(readOnly = true)
     public void requireOwned(UUID id, String ownerId) {
-        if (!accounts.existsByIdAndOwnerId(id, ownerId)) {
-            throw new AccountNotFoundException(id);
+        String owner = accounts.findOwnerIdById(id).orElseThrow(() -> new AccountNotFoundException(id));
+        if (!owner.equals(ownerId)) {
+            throw AccountNotFoundException.concealingDenial(id);
         }
     }
 

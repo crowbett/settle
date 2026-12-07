@@ -1,5 +1,6 @@
 package io.github.crowbett.settle.security;
 
+import io.github.crowbett.settle.audit.AuditOutcome;
 import io.github.crowbett.settle.shared.ProblemType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,9 +28,11 @@ class ProblemDetailsSecurityHandler implements AuthenticationEntryPoint, AccessD
     private final AuthenticationEntryPoint bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
     private final AccessDeniedHandler bearerAccessDenied = new BearerTokenAccessDeniedHandler();
     private final JsonMapper json;
+    private final RejectionAuditor auditor;
 
-    ProblemDetailsSecurityHandler(JsonMapper json) {
+    ProblemDetailsSecurityHandler(JsonMapper json, RejectionAuditor auditor) {
         this.json = json;
+        this.auditor = auditor;
     }
 
     @Override
@@ -46,8 +49,10 @@ class ProblemDetailsSecurityHandler implements AuthenticationEntryPoint, AccessD
         write(request, response, ProblemType.ACCESS_DENIED, "The token does not grant this operation");
     }
 
+    /** Writes the problem and audits the denial. Both 401 and 403 here are denials made before any controller ran. */
     private void write(HttpServletRequest request, HttpServletResponse response, ProblemType type, String detail)
             throws IOException {
+        auditor.record(request, AuditOutcome.DENIED, type.uri().toString());
         Map<String, Object> problem = new LinkedHashMap<>();
         problem.put("type", type.uri().toString());
         problem.put("title", type.title());

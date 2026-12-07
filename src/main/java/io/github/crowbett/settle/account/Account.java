@@ -65,6 +65,10 @@ class Account {
         return Objects.requireNonNull(id, "account not persisted yet");
     }
 
+    boolean isOwnedBy(String clientId) {
+        return ownerId.equals(clientId);
+    }
+
     Money balance() {
         return Money.of(balance, currency);
     }
