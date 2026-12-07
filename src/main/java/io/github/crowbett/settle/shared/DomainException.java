@@ -1,5 +1,7 @@
 package io.github.crowbett.settle.shared;
 
+import java.util.Map;
+
 /** A business-rule violation that maps to a {@link ProblemType}. */
 public abstract class DomainException extends RuntimeException {
 
@@ -18,6 +20,11 @@ public abstract class DomainException extends RuntimeException {
 
     public ProblemType type() {
         return type;
+    }
+
+    /** Extension members of the problem, for clients that act on the outcome rather than parse its detail. */
+    public Map<String, Object> properties() {
+        return Map.of();
     }
 
     /**

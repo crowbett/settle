@@ -166,6 +166,9 @@ class PendingTransferApiTest {
                 .extractingPath("$.detail")
                 .asString()
                 .contains(posted.id().toString());
+        assertThat(voidAfterPost).bodyJson().isLenientlyEqualTo("""
+                        {"resolutionType": "POST", "resolutionId": "%s"}
+                        """.formatted(posted.id()));
         assertProblem(secondPost, 409, "pending-transfer-resolved");
         assertAccount(alice, 900, 0, 0, 900);
     }

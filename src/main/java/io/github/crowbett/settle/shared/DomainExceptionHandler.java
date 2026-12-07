@@ -15,6 +15,7 @@ class DomainExceptionHandler {
         problem.setType(type.uri());
         problem.setTitle(type.title());
         problem.setDetail(ex.getMessage());
+        ex.properties().forEach(problem::setProperty);
         return problem;
     }
 }
