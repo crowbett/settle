@@ -88,6 +88,22 @@ class LedgerSchemaTest {
                 .hasStackTraceContaining("customer_balance_non_negative");
     }
 
+    @Test
+    void accountsCannotLoseOrChangeTheirOwnerEvenByDirectWrite() {
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                        insert into account (id, owner_id, name, currency, kind, created_at)
+                        values (:id, '', 'orphan', 'USD', 'CUSTOMER', now())
+                        """).param("id", UUID.randomUUID()).update())
+                .hasStackTraceContaining("has no owner");
+        assertThatThrownBy(() -> jdbc.sql("update account set owner_id = 'someone-else' where id = :id")
+                        .param("id", alice)
+                        .update())
+                .hasStackTraceContaining("cannot change owner");
+        assertThat(accounts.get(alice, CLIENT).name()).isEqualTo("alice");
+    }
+
     private void insertPosting(UUID transfer, UUID account, long amount) {
         jdbc.sql("""
                 insert into posting (id, transfer_id, account_id, amount, currency, created_at)
