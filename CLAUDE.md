@@ -23,6 +23,8 @@ Java/Spring best practice. Roadmap: `docs/roadmap.md`.
 - Versions live in `gradle/libs.versions.toml` or come from the Spring Boot BOM; use the latest stable release
   (check Maven Central), never milestones or RCs.
 - Source files stay under 1000 lines.
+- The payment gateway `tender` (github.com/crowbett/tender) runs against released settle images, which a `v*` tag
+  publishes. Keep the HTTP API and event payloads backward compatible within a major version; add, don't change.
 
 ## Tests
 - Integration tests use `@IntegrationTest` (one shared context and Postgres container); give each test its own fresh
