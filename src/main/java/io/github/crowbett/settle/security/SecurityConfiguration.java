@@ -34,6 +34,9 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableConfigurationProperties(ClientProperties.class)
 class SecurityConfiguration {
 
+    /** Prometheus scrapes with its own client-credentials token, like any other machine client. */
+    private static final String METRICS_AUTHORITY = "SCOPE_metrics:read";
+
     @Bean
     @Order(1)
     SecurityFilterChain authorizationServerChain(HttpSecurity http, TokenRequestAuditor tokenRequests) {
@@ -73,10 +76,15 @@ class SecurityConfiguration {
     SecurityFilterChain defaultChain(HttpSecurity http, ProblemDetailsSecurityHandler problems) {
         http.authorizeHttpRequests(requests -> requests.requestMatchers(EndpointRequest.to("health", "info"))
                         .permitAll()
+                        .requestMatchers(EndpointRequest.to("prometheus"))
+                        .hasAuthority(METRICS_AUTHORITY)
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error")
                         .permitAll()
                         .anyRequest()
                         .denyAll())
+                .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(problems)
+                        .accessDeniedHandler(problems))
                 .exceptionHandling(exceptions ->
                         exceptions.authenticationEntryPoint(problems).accessDeniedHandler(problems))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

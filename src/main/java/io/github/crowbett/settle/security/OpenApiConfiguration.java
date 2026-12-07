@@ -23,7 +23,8 @@ class OpenApiConfiguration {
                 .addString("accounts:read", "Read your accounts, statements and transfers")
                 .addString("accounts:write", "Open customer accounts")
                 .addString("transfers:write", "Move money out of your accounts")
-                .addString("admin", "Open system accounts");
+                .addString("admin", "Open system accounts and read cross-client reports")
+                .addString("metrics:read", "Scrape /actuator/prometheus");
         SecurityScheme scheme = new SecurityScheme()
                 .type(SecurityScheme.Type.OAUTH2)
                 .flows(new OAuthFlows()

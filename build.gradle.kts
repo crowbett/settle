@@ -49,6 +49,7 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-events-kafka")
     implementation(libs.springdoc.webmvc.ui)
     developmentOnly("org.springframework.boot:spring-boot-docker-compose")
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 

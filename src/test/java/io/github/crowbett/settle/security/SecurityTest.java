@@ -185,6 +185,17 @@ class SecurityTest {
         assertThat(mvc.get().uri("/actuator/modulith")).hasStatus(401);
     }
 
+    @Test
+    void metricsAreScrapedWithTheMetricsScopeOnly() {
+        assertThat(mvc.get().uri("/actuator/prometheus")).hasStatus(401);
+        assertThat(clients.registerWithAllScopes().get("/actuator/prometheus")).hasStatus(403);
+
+        assertThat(clients.register("metrics:read").get("/actuator/prometheus"))
+                .hasStatusOk()
+                .bodyText()
+                .contains("http_server_requests_seconds_count", "settle_reconciliation_mismatched_accounts");
+    }
+
     private MvcTestResult withToken(String token) {
         return mvc.post()
                 .uri("/api/v1/accounts")

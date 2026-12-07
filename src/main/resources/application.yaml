@@ -48,7 +48,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, modulith
+        include: health, info, prometheus
   endpoint:
     health:
       probes:
@@ -65,7 +65,7 @@ settle:
     clients:
       demo-admin:
         secret: demo-admin-secret
-        scopes: accounts:read, accounts:write, transfers:write, admin
+        scopes: accounts:read, accounts:write, transfers:write, admin, metrics:read
       demo-client:
         secret: demo-client-secret
         scopes: accounts:read, accounts:write, transfers:write
