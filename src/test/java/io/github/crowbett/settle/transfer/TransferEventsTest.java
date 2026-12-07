@@ -2,6 +2,7 @@ package io.github.crowbett.settle.transfer;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.crowbett.settle.IntegrationTest;
 import io.github.crowbett.settle.TopicProbe;
@@ -92,6 +93,29 @@ class TransferEventsTest {
         }
     }
 
+    @Test
+    void anEventThatFailedDuringABrokerOutageIsRedeliveredOnceItRecovers() {
+        try (TopicProbe probe = probe()) {
+            UUID id;
+            kafka.getDockerClient().pauseContainerCmd(kafka.getContainerId()).exec();
+            try {
+                id = pay(30);
+                await().atMost(DELIVERY)
+                        .untilAsserted(() -> assertThat(statusOf(id)).isEqualTo("FAILED"));
+            } finally {
+                kafka.getDockerClient()
+                        .unpauseContainerCmd(kafka.getContainerId())
+                        .exec();
+            }
+
+            // A send that timed out can still land once the broker resumes, so arrival alone proves little: only a
+            // redelivery that the broker acknowledges completes the publication.
+            assertThat(probe.awaitKey(id.toString(), DELIVERY)).isPresent();
+            await().atMost(DELIVERY)
+                    .untilAsserted(() -> assertThat(statusOf(id)).isEqualTo("COMPLETED"));
+        }
+    }
+
     private UUID pay(long amount) {
         return transfers
                 .create(CLIENT, UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, amount, "USD", null))
@@ -106,6 +130,18 @@ class TransferEventsTest {
                 """)
                 .param("id", "%" + transferId + "%")
                 .query(Long.class)
+                .single();
+    }
+
+    /** The publication's status, from the outbox or, once completed, its archive. */
+    private String statusOf(UUID transferId) {
+        return jdbc.sql("""
+                select status from event_publication where serialized_event like :id
+                union all
+                select status from event_publication_archive where serialized_event like :id
+                """)
+                .param("id", "%" + transferId + "%")
+                .query(String.class)
                 .single();
     }
 

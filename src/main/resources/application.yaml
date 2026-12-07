@@ -18,6 +18,22 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  kafka:
+    producer:
+      properties:
+        # Give up on a send after 30 s, so an unreachable broker fails the publication for redelivery instead of
+        # holding it in flight.
+        delivery.timeout.ms: 30000
+        max.block.ms: 10000
+  modulith:
+    events:
+      # Completed publications move to event_publication_archive, keeping the outbox table small.
+      completion-mode: archive
+      # A publication still in flight after two minutes (its instance died mid-send) is marked failed and redelivered.
+      staleness:
+        published: PT2M
+        processing: PT2M
+        resubmitted: PT2M
   security:
     oauth2:
       authorizationserver:

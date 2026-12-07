@@ -14,7 +14,12 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(
         properties = {
             "settle.security.clients.seeded-client.secret=seeded-secret",
-            "settle.security.clients.seeded-client.scopes=accounts:read"
+            "settle.security.clients.seeded-client.scopes=accounts:read",
+            // Fail fast and retry often, so the broker outage test runs in seconds.
+            "spring.kafka.producer.properties.delivery.timeout.ms=4000",
+            "spring.kafka.producer.properties.request.timeout.ms=2000",
+            "spring.kafka.producer.properties.max.block.ms=4000",
+            "settle.events.redelivery-interval=PT2S"
         })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, ApiClients.class})
