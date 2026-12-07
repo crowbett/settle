@@ -69,6 +69,7 @@ class TransferStore {
         TransferView created = saved.toView();
         if (saved.type() == TransferType.PENDING) {
             openPending.add(created.id(), saved.expiresAt());
+            events.publishEvent(PendingTransferEvent.of(created, clientId, created.amount()));
         } else {
             events.publishEvent(TransferCompleted.of(clientId, created));
         }
@@ -135,7 +136,8 @@ class TransferStore {
 
     /**
      * Releases everything {@code pending} reserved, moves the resolution's amount if it is a post, and journals the
-     * resolution, publishing {@link TransferCompleted} for a post. The caller has claimed {@code pending}.
+     * resolution, publishing its {@link PendingTransferEvent}, and {@link TransferCompleted} for a post. The caller has
+     * claimed {@code pending}.
      */
     private TransferView settle(Transfer pending, Transfer resolution) {
         Money reserved = Money.of(pending.amount(), pending.currency());
@@ -152,6 +154,7 @@ class TransferStore {
         if (resolution.type().movesMoney()) {
             events.publishEvent(TransferCompleted.of(pending.clientId(), saved));
         }
+        events.publishEvent(PendingTransferEvent.of(saved, pending.clientId(), pending.amount()));
         return saved;
     }
 
