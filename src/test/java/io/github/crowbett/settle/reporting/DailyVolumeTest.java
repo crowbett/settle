@@ -76,7 +76,8 @@ class DailyVolumeTest {
                 .transfer();
 
         LocalDate day = LocalDate.ofInstant(transfer.createdAt(), ZoneOffset.UTC);
-        await().atMost(DELIVERY).untilAsserted(() -> assertThat(volume(day)).hasValue(new Volume(1, 700)));
+        await().atMost(DELIVERY)
+                .untilAsserted(() -> assertThat(volume(day, "CHF")).hasValue(new Volume(1, 700)));
     }
 
     @Test
@@ -94,8 +95,8 @@ class DailyVolumeTest {
         }
 
         await().atMost(DELIVERY)
-                .untilAsserted(() -> assertThat(volume(day(marker))).isPresent());
-        assertThat(volume(day(event))).hasValue(new Volume(1, 5));
+                .untilAsserted(() -> assertThat(volume(day(marker), "USD")).isPresent());
+        assertThat(volume(day(event), "USD")).hasValue(new Volume(1, 5));
     }
 
     @Test
@@ -117,7 +118,7 @@ class DailyVolumeTest {
             deliveries.forEach(CompletableFuture::join);
         }
 
-        assertThat(volume(day(event))).hasValue(new Volume(1, 9));
+        assertThat(volume(day(event), "USD")).hasValue(new Volume(1, 9));
     }
 
     @Test
@@ -134,9 +135,10 @@ class DailyVolumeTest {
         }
     }
 
-    private Optional<Volume> volume(LocalDate day) {
-        return jdbc.sql("select transfer_count, amount from daily_volume where day = :day")
+    private Optional<Volume> volume(LocalDate day, String currency) {
+        return jdbc.sql("select transfer_count, amount from daily_volume where day = :day and currency = :currency")
                 .param("day", day)
+                .param("currency", currency)
                 .query(Volume.class)
                 .optional();
     }
