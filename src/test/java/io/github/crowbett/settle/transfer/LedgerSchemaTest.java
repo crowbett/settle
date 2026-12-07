@@ -60,6 +60,26 @@ class LedgerSchemaTest {
     }
 
     @Test
+    void aPostingAddedToACommittedTransferFailsAtCommit() {
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
+        UUID transfer = transfers
+                .create(CLIENT, UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, 10, "USD", null))
+                .transfer()
+                .id();
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> insertPosting(transfer, alice, 5)))
+                .isInstanceOf(DataAccessException.class)
+                .hasStackTraceContaining("is not balanced");
+        assertThat(jdbc.sql("select count(*) from posting where transfer_id = ?")
+                        .param(transfer)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+    }
+
+    @Test
     void postingsCannotBeEditedOrDeleted() {
         UUID treasury =
                 accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
