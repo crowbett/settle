@@ -3,6 +3,8 @@ package io.github.crowbett.settle.reporting;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.crowbett.settle.ApiClient;
+import io.github.crowbett.settle.ApiClients;
 import io.github.crowbett.settle.IntegrationTest;
 import io.github.crowbett.settle.TopicProbe;
 import io.github.crowbett.settle.account.AccountKind;
@@ -63,6 +65,9 @@ class DailyVolumeTest {
     @Autowired
     KafkaContainer kafka;
 
+    @Autowired
+    ApiClients clients;
+
     @Test
     void aCompletedTransferIsCountedOnTheDayItCompleted() {
         // No other test moves CHF, so today's CHF row belongs to this test.
@@ -78,6 +83,23 @@ class DailyVolumeTest {
         LocalDate day = LocalDate.ofInstant(transfer.createdAt(), ZoneOffset.UTC);
         await().atMost(DELIVERY)
                 .untilAsserted(() -> assertThat(volume(day, "CHF")).hasValue(new Volume(1, 700)));
+    }
+
+    @Test
+    void adminsReadTheDailyVolumeAndOtherClientsCannot() {
+        TransferCompleted event = eventOn(uniqueDay(), 42);
+        projection.on(event);
+        ApiClient admin = clients.register("admin");
+        ApiClient customer = clients.register("accounts:read", "accounts:write", "transfers:write");
+
+        assertThat(admin.get("/api/v1/reports/daily-volume?day={day}", day(event)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {"day": "%s", "currencies": [{"currency": "USD", "transferCount": 1, "amount": 42}]}
+                        """.formatted(day(event)));
+        assertThat(customer.get("/api/v1/reports/daily-volume?day={day}", day(event)))
+                .hasStatus(403);
     }
 
     @Test

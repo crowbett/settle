@@ -17,7 +17,8 @@ enum ApiOperation {
     GET_ACCOUNT(HttpMethod.GET, "/api/v1/accounts/{id}", "accounts:read", "account.read"),
     GET_STATEMENT(HttpMethod.GET, "/api/v1/accounts/{id}/postings", "accounts:read", "statement.read"),
     CREATE_TRANSFER(HttpMethod.POST, "/api/v1/transfers", "transfers:write", "transfer.create"),
-    GET_TRANSFER(HttpMethod.GET, "/api/v1/transfers/{id}", "accounts:read", "transfer.read");
+    GET_TRANSFER(HttpMethod.GET, "/api/v1/transfers/{id}", "accounts:read", "transfer.read"),
+    GET_DAILY_VOLUME(HttpMethod.GET, "/api/v1/reports/daily-volume", "admin", "report.daily-volume");
 
     @SuppressWarnings("ImmutableEnumChecker") // PathPatternRequestMatcher is final and immutable, just not annotated
     private final RequestMatcher matcher;
