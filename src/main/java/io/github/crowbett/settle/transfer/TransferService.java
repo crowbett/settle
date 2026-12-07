@@ -3,11 +3,15 @@ package io.github.crowbett.settle.transfer;
 import io.github.crowbett.settle.account.AccountService;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TransferService {
+
+    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
 
     private final TransferStore store;
     private final AccountService accounts;
@@ -30,7 +34,15 @@ public class TransferService {
             return replay(idempotencyKey, requestHash, existing.get());
         }
         try {
-            return new TransferResult(store.insert(clientId, idempotencyKey, requestHash, command), false);
+            TransferView created = store.insert(clientId, idempotencyKey, requestHash, command);
+            log.info(
+                    "Transfer {} moved {} {} from {} to {}",
+                    created.id(),
+                    created.amount(),
+                    created.currency(),
+                    created.sourceAccountId(),
+                    created.destinationAccountId());
+            return new TransferResult(created, false);
         } catch (DataIntegrityViolationException e) {
             TransferStore.Stored winner =
                     store.findByIdempotencyKey(clientId, idempotencyKey).orElseThrow(() -> e);

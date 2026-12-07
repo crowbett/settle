@@ -50,6 +50,12 @@ spring:
         # Tokens carry this as "iss" and the API rejects any other issuer.
         issuer: ${SETTLE_ISSUER:http://localhost:8080}
 
+logging:
+  structured:
+    format:
+      # One JSON object per line in Elastic Common Schema, with the request, trace and span ids from the MDC.
+      console: ecs
+
 management:
   tracing:
     sampling:
@@ -76,6 +82,10 @@ spring:
   config:
     activate:
       on-profile: dev
+logging:
+  structured:
+    format:
+      console: ""  # plain text for people
 settle:
   security:
     clients:
