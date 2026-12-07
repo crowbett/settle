@@ -1,5 +1,7 @@
 # settle
 
+[![ci](https://github.com/crowbett/settle/actions/workflows/ci.yml/badge.svg)](https://github.com/crowbett/settle/actions/workflows/ci.yml)
+
 A double-entry ledger and payments API: accounts, idempotent transfers and an append-only journal, built so that
 money is never created, lost or moved twice, even under concurrent retries.
 
