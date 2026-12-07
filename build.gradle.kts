@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.spring.dependency.management)
     alias(libs.plugins.spotless)
     alias(libs.plugins.errorprone)
+    alias(libs.plugins.gatling)
 }
 
 group = "io.github.crowbett"
@@ -65,6 +66,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.archunit.junit5)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    gatlingImplementation("tools.jackson.core:jackson-databind")
 
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
@@ -96,6 +98,11 @@ tasks.bootRun {
 // ./gradlew bootBuildImage builds settle:latest with Cloud Native Buildpacks; compose.yaml runs it with --profile app.
 tasks.bootBuildImage {
     imageName = "settle"
+}
+
+// The load test is run by hand (see README), but it must always compile.
+tasks.check {
+    dependsOn(tasks.named("gatlingClasses"))
 }
 
 tasks.jacocoTestReport {

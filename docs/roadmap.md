@@ -25,8 +25,8 @@ Testcontainers suite, CI.
   redelivered after a simulated broker outage.
 
 ## M4: observability, performance and packaging
-- [ ] Micrometer metrics with a Prometheus endpoint, OpenTelemetry tracing, structured JSON logs.
-- [ ] A Gatling (Java DSL) load test; record measured throughput and latency in the README with hardware stated.
-- [ ] Container image via `bootBuildImage`; compose file runs the full stack.
-- [ ] Draft résumé bullets from the measured results only.
+- [x] Micrometer metrics with a Prometheus endpoint, OpenTelemetry tracing, structured JSON logs.
+- [x] A Gatling (Java DSL) load test; record measured throughput and latency in the README with hardware stated.
+- [x] Container image via `bootBuildImage`; compose file runs the full stack.
+- [x] Draft résumé bullets from the measured results only.
 - [ ] Live deployment only on a free tier and only after the user approves any account signup.
