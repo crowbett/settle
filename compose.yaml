@@ -1,3 +1,5 @@
+# ./gradlew bootRun starts postgres and kafka from here and runs the API on the host. To run the whole stack in
+# containers instead: ./gradlew bootBuildImage && docker compose --profile app up -d
 services:
   postgres:
     image: postgres:18-alpine
@@ -7,8 +9,44 @@ services:
       POSTGRES_PASSWORD: settle
     ports:
       - "5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "settle", "-d", "settle"]
+      interval: 2s
+      retries: 30
+
   kafka:
-    # Spring Boot has no compose support for Kafka, so the broker listens on the client default, localhost:9092.
+    # Spring Boot has no compose support for Kafka, so the host listener is the client default, localhost:9092;
+    # containers on this network use kafka:19092.
     image: apache/kafka-native:4.4.0
     ports:
       - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  app:
+    profiles: [app]
+    image: settle:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/settle
+      SPRING_DATASOURCE_USERNAME: settle
+      SPRING_DATASOURCE_PASSWORD: settle
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092

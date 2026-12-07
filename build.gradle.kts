@@ -90,7 +90,12 @@ tasks.test {
 }
 
 tasks.bootRun {
-    args("--spring.profiles.active=dev")
+    args("--spring.profiles.active=dev,demo")
+}
+
+// ./gradlew bootBuildImage builds settle:latest with Cloud Native Buildpacks; compose.yaml runs it with --profile app.
+tasks.bootBuildImage {
+    imageName = "settle"
 }
 
 tasks.jacocoTestReport {

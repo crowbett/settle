@@ -50,6 +50,13 @@ spring:
         # Tokens carry this as "iss" and the API rejects any other issuer.
         issuer: ${SETTLE_ISSUER:http://localhost:8080}
 
+# Published on purpose: the API contract is public, and every operation in it still needs a token.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 logging:
   structured:
     format:
@@ -77,7 +84,7 @@ management:
         enabled: true
 
 ---
-# Local development only (./gradlew bootRun): demo clients with well-known secrets.
+# Local development (./gradlew bootRun): plain-text logs for people.
 spring:
   config:
     activate:
@@ -85,7 +92,14 @@ spring:
 logging:
   structured:
     format:
-      console: ""  # plain text for people
+      console: ""
+
+---
+# Local demos only (bootRun and compose.yaml): clients with well-known secrets.
+spring:
+  config:
+    activate:
+      on-profile: demo
 settle:
   security:
     clients:
