@@ -32,7 +32,7 @@ Testcontainers suite, CI.
 - [x] Live deployment: decided against. `docker compose --profile app up` is the demo; a public instance would expose
   the demo admin credentials the README publishes, and free tiers sleep or are too small for Postgres plus Kafka.
 
-## M5: two-phase transfers and releases
+## M5: two-phase transfers and releases (done)
 Holds for the payment gateway (`tender`): reserve funds now, move them later or give them back. Modelled on two-phase
 transfers, so history stays append-only.
 - [x] `POST /transfers` with `"pending": true` and a timeout reserves the amount without moving it. Accounts track
@@ -44,6 +44,6 @@ transfers, so history stays append-only.
 - [x] Expiry: a scheduled job expires pending transfers past their timeout, and posting one after its timeout is refused.
 - [x] Events for pending, posted and voided transfers; the daily volume report counts posted money only.
 - [x] Reconciliation also checks each account's pending totals against its unresolved pending transfers.
-- [ ] Releases: a `v*` tag runs the gate, smoke-tests the image and publishes `ghcr.io/crowbett/settle:<version>`.
-- [ ] Done when: tests prove a racing post and void resolve once, partial posts release the remainder, expired holds
+- [x] Releases: a `v*` tag runs the gate, smoke-tests the image and publishes `ghcr.io/crowbett/settle:<version>`.
+- [x] Done when: tests prove a racing post and void resolve once, partial posts release the remainder, expired holds
   free their funds, and concurrent holds and transfers never overdraw an account; `v0.2.0` is published.
