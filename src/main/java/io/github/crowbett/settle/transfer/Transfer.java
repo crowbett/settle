@@ -56,6 +56,9 @@ class Transfer {
     @OrderBy("id")
     private List<Posting> postings = new ArrayList<>();
 
+    /** For JPA only. */
+    protected Transfer() {}
+
     Transfer(String idempotencyKey, String requestHash, CreateTransfer command, Instant createdAt) {
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;

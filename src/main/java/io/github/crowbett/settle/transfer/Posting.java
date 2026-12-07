@@ -44,6 +44,9 @@ class Posting {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** For JPA only. */
+    protected Posting() {}
+
     Posting(Transfer transfer, UUID accountId, long amount, String currency, Instant createdAt) {
         this.transfer = transfer;
         this.accountId = accountId;

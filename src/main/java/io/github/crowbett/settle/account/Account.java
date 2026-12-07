@@ -44,6 +44,9 @@ class Account {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** For JPA only. */
+    protected Account() {}
+
     Account(String name, Currency currency, AccountKind kind, Instant createdAt) {
         this.name = name;
         this.currency = currency.getCurrencyCode();
