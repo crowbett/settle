@@ -18,21 +18,22 @@ public class TransferService {
     }
 
     /**
-     * Moves money exactly once per idempotency key. A retry with the same key and payload returns the original
-     * transfer; the same key with a different payload is rejected. Not transactional itself: when two requests race
+     * Moves money exactly once per client and idempotency key. A retry with the same key and payload returns the
+     * original transfer; the same key with a different payload is rejected. Keys are scoped to {@code clientId}, so
+     * clients cannot collide with or replay each other's transfers. Not transactional itself: when two requests race
      * on one key, the loser's transaction rolls back on the unique constraint and it then reads the winner's result.
      */
-    public TransferResult create(String idempotencyKey, CreateTransfer command) {
+    public TransferResult create(String clientId, String idempotencyKey, CreateTransfer command) {
         String requestHash = command.fingerprint();
-        var existing = store.findByIdempotencyKey(idempotencyKey);
+        var existing = store.findByIdempotencyKey(clientId, idempotencyKey);
         if (existing.isPresent()) {
             return replay(idempotencyKey, requestHash, existing.get());
         }
         try {
-            return new TransferResult(store.insert(idempotencyKey, requestHash, command), false);
+            return new TransferResult(store.insert(clientId, idempotencyKey, requestHash, command), false);
         } catch (DataIntegrityViolationException e) {
             TransferStore.Stored winner =
-                    store.findByIdempotencyKey(idempotencyKey).orElseThrow(() -> e);
+                    store.findByIdempotencyKey(clientId, idempotencyKey).orElseThrow(() -> e);
             return replay(idempotencyKey, requestHash, winner);
         }
     }

@@ -66,6 +66,28 @@ class TransferApiTest {
     }
 
     @Test
+    void idempotencyKeysAreScopedToTheClient() {
+        ApiClient other = clients.registerWithAllScopes();
+        UUID alice = customer("USD");
+        UUID bob = customer("USD");
+        fund(alice, 1_000);
+        UUID carol = open(other, "CUSTOMER", "USD");
+        UUID dave = open(other, "CUSTOMER", "USD");
+        fund(other, carol, 1_000);
+        String key = key();
+
+        MvcTestResult mine = transfer(client, key, alice, bob, 100, "USD");
+        MvcTestResult theirs = transfer(other, key, carol, dave, 100, "USD");
+
+        assertThat(mine).hasStatus(201);
+        assertThat(theirs).hasStatus(201);
+        assertThat(read(theirs, TransferView.class).id())
+                .isNotEqualTo(read(mine, TransferView.class).id());
+        assertThat(balance(bob)).isEqualTo(100);
+        assertThat(balance(other, dave)).isEqualTo(100);
+    }
+
+    @Test
     void reusingAKeyForADifferentRequestIsRejected() {
         UUID alice = customer("USD");
         UUID bob = customer("USD");
@@ -153,12 +175,20 @@ class TransferApiTest {
     }
 
     private void fund(UUID account, long amount) {
-        UUID treasury = open("SYSTEM", "USD");
-        assertThat(transfer(key(), treasury, account, amount, "USD")).hasStatus(201);
+        fund(client, account, amount);
+    }
+
+    private void fund(ApiClient as, UUID account, long amount) {
+        UUID treasury = open(as, "SYSTEM", "USD");
+        assertThat(transfer(as, key(), treasury, account, amount, "USD")).hasStatus(201);
     }
 
     private UUID open(String kind, String currency) {
-        MvcTestResult result = client.post("/api/v1/accounts")
+        return open(client, kind, currency);
+    }
+
+    private UUID open(ApiClient as, String kind, String currency) {
+        MvcTestResult result = as.post("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name": "test", "currency": "%s", "kind": "%s"}
@@ -169,7 +199,11 @@ class TransferApiTest {
     }
 
     private long balance(UUID account) {
-        MvcTestResult result = client.get("/api/v1/accounts/{id}", account).exchange();
+        return balance(client, account);
+    }
+
+    private long balance(ApiClient as, UUID account) {
+        MvcTestResult result = as.get("/api/v1/accounts/{id}", account).exchange();
         assertThat(result).hasStatusOk();
         return read(result, AccountView.class).balance();
     }
@@ -183,7 +217,11 @@ class TransferApiTest {
     }
 
     private MvcTestResult transfer(String key, UUID from, UUID to, long amount, String currency) {
-        return client.post("/api/v1/transfers")
+        return transfer(client, key, from, to, amount, currency);
+    }
+
+    private MvcTestResult transfer(ApiClient as, String key, UUID from, UUID to, long amount, String currency) {
+        return as.post("/api/v1/transfers")
                 .header(TransferController.IDEMPOTENCY_KEY, key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body(from, to, amount, currency))

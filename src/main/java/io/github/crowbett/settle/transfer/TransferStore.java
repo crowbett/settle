@@ -30,18 +30,20 @@ class TransferStore {
     }
 
     @Transactional
-    TransferView insert(String idempotencyKey, String requestHash, CreateTransfer command) {
+    TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
         Money amount = Money.of(command.amount(), command.currency());
         accounts.applyBalanceChanges(List.of(
                 new BalanceChange(command.sourceAccountId(), amount.negate()),
                 new BalanceChange(command.destinationAccountId(), amount)));
-        Transfer transfer = new Transfer(idempotencyKey, requestHash, command, clock.instant());
+        Transfer transfer = new Transfer(clientId, idempotencyKey, requestHash, command, clock.instant());
         return transfers.saveAndFlush(transfer).toView();
     }
 
     @Transactional(readOnly = true)
-    Optional<Stored> findByIdempotencyKey(String idempotencyKey) {
-        return transfers.findByIdempotencyKey(idempotencyKey).map(t -> new Stored(t.toView(), t.requestHash()));
+    Optional<Stored> findByIdempotencyKey(String clientId, String idempotencyKey) {
+        return transfers
+                .findByClientIdAndIdempotencyKey(clientId, idempotencyKey)
+                .map(t -> new Stored(t.toView(), t.requestHash()));
     }
 
     @Transactional(readOnly = true)

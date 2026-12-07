@@ -28,6 +28,9 @@ class Transfer {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private @Nullable UUID id;
 
+    @Column(name = "client_id", nullable = false, length = 100)
+    private String clientId;
+
     @Column(name = "idempotency_key", nullable = false, length = 255)
     private String idempotencyKey;
 
@@ -59,7 +62,8 @@ class Transfer {
     /** For JPA only. */
     protected Transfer() {}
 
-    Transfer(String idempotencyKey, String requestHash, CreateTransfer command, Instant createdAt) {
+    Transfer(String clientId, String idempotencyKey, String requestHash, CreateTransfer command, Instant createdAt) {
+        this.clientId = clientId;
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
         this.sourceAccountId = command.sourceAccountId();

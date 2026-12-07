@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @IntegrationTest
 class TransferConcurrencyTest {
 
+    private static final String CLIENT = "concurrency-test";
     private static final int CUSTOMERS = 10;
     private static final long OPENING_BALANCE = 1_000;
     private static final int TRANSFERS = 2_000;
@@ -44,7 +45,7 @@ class TransferConcurrencyTest {
         for (int i = 0; i < CUSTOMERS; i++) {
             UUID customer =
                     accounts.open("customer " + i, "USD", AccountKind.CUSTOMER).id();
-            transfers.create(key(), new CreateTransfer(treasury, customer, OPENING_BALANCE, "USD", null));
+            transfers.create(CLIENT, key(), new CreateTransfer(treasury, customer, OPENING_BALANCE, "USD", null));
             customers.add(customer);
         }
 
@@ -57,7 +58,9 @@ class TransferConcurrencyTest {
                 long amount = 1L + random.nextInt(200);
                 try {
                     transfers.create(
-                            key(), new CreateTransfer(customers.get(from), customers.get(to), amount, "USD", null));
+                            CLIENT,
+                            key(),
+                            new CreateTransfer(customers.get(from), customers.get(to), amount, "USD", null));
                     return true;
                 } catch (InsufficientFundsException e) {
                     return false;
@@ -99,7 +102,7 @@ class TransferConcurrencyTest {
 
         List<Callable<TransferResult>> racers = new ArrayList<>();
         for (int i = 0; i < 16; i++) {
-            racers.add(() -> transfers.create(key, command));
+            racers.add(() -> transfers.create(CLIENT, key, command));
         }
         List<TransferResult> results = new ArrayList<>();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {

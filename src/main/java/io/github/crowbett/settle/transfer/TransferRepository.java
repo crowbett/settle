@@ -11,5 +11,5 @@ interface TransferRepository extends JpaRepository<Transfer, UUID> {
     Optional<Transfer> findWithPostingsById(UUID id);
 
     @EntityGraph(attributePaths = "postings")
-    Optional<Transfer> findByIdempotencyKey(String idempotencyKey);
+    Optional<Transfer> findByClientIdAndIdempotencyKey(String clientId, String idempotencyKey);
 }

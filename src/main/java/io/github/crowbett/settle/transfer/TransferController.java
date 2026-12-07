@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,8 +51,9 @@ class TransferController {
     ResponseEntity<TransferView> create(
             @RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody CreateTransferRequest request,
+            Authentication caller,
             UriComponentsBuilder uri) {
-        TransferResult result = transfers.create(idempotencyKey, request.toCommand());
+        TransferResult result = transfers.create(caller.getName(), idempotencyKey, request.toCommand());
         TransferView transfer = result.transfer();
         if (result.replayed()) {
             return ResponseEntity.ok().header(REPLAYED, "true").body(transfer);

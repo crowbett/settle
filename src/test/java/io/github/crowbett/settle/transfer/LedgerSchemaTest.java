@@ -39,9 +39,9 @@ class LedgerSchemaTest {
 
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
                     jdbc.sql("""
-                            insert into transfer (id, idempotency_key, request_hash, source_account_id,
+                            insert into transfer (id, client_id, idempotency_key, request_hash, source_account_id,
                                 destination_account_id, amount, currency, created_at)
-                            values (?, ?, 'x', ?, ?, 10, 'USD', ?)
+                            values (?, 'schema-test', ?, 'x', ?, ?, 10, 'USD', ?)
                             """)
                             .params(
                                     transfer,
@@ -61,7 +61,8 @@ class LedgerSchemaTest {
     void postingsCannotBeEditedOrDeleted() {
         UUID treasury = accounts.open("treasury", "USD", AccountKind.SYSTEM).id();
         UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
-        transfers.create(UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, 10, "USD", null));
+        transfers.create(
+                "schema-test", UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, 10, "USD", null));
 
         assertThatThrownBy(() -> jdbc.sql("update posting set amount = amount * 2 where account_id = ?")
                         .param(alice)
