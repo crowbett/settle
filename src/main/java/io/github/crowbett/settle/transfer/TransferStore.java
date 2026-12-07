@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ class TransferStore {
     private final PostingRepository postings;
     private final AccountService accounts;
     private final AuditLog audit;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     TransferStore(
@@ -30,15 +32,20 @@ class TransferStore {
             PostingRepository postings,
             AccountService accounts,
             AuditLog audit,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.transfers = transfers;
         this.postings = postings;
         this.accounts = accounts;
         this.audit = audit;
+        this.events = events;
         this.clock = clock;
     }
 
-    /** Moves the money, journals it and records it in the audit trail, all in one transaction. */
+    /**
+     * Moves the money, journals it, records it in the audit trail and publishes {@link TransferCompleted}, all in one
+     * transaction.
+     */
     @Transactional
     TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
         accounts.requireOwned(command.sourceAccountId(), clientId);
@@ -49,6 +56,7 @@ class TransferStore {
         Transfer transfer = new Transfer(clientId, idempotencyKey, requestHash, command, clock.instant());
         TransferView created = transfers.saveAndFlush(transfer).toView();
         audit.record(AuditEvent.success(clientId, "transfer.create", "transfer/" + created.id()));
+        events.publishEvent(TransferCompleted.of(clientId, created));
         return created;
     }
 
