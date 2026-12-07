@@ -18,6 +18,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  security:
+    oauth2:
+      authorizationserver:
+        # Tokens carry this as "iss" and the API rejects any other issuer.
+        issuer: ${SETTLE_ISSUER:http://localhost:8080}
 
 management:
   endpoints:
@@ -28,3 +33,19 @@ management:
     health:
       probes:
         enabled: true
+
+---
+# Local development only (./gradlew bootRun): demo clients with well-known secrets.
+spring:
+  config:
+    activate:
+      on-profile: dev
+settle:
+  security:
+    clients:
+      demo-admin:
+        secret: demo-admin-secret
+        scopes: accounts:read, accounts:write, transfers:write, admin
+      demo-client:
+        secret: demo-client-secret
+        scopes: accounts:read, accounts:write, transfers:write

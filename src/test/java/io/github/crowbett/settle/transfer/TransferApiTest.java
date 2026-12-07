@@ -3,13 +3,15 @@ package io.github.crowbett.settle.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import io.github.crowbett.settle.ApiClient;
+import io.github.crowbett.settle.ApiClients;
 import io.github.crowbett.settle.IntegrationTest;
 import io.github.crowbett.settle.account.AccountView;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -17,10 +19,17 @@ import tools.jackson.databind.json.JsonMapper;
 class TransferApiTest {
 
     @Autowired
-    MockMvcTester mvc;
+    ApiClients clients;
 
     @Autowired
     JsonMapper json;
+
+    ApiClient client;
+
+    @BeforeEach
+    void registerClient() {
+        client = clients.registerWithAllScopes();
+    }
 
     @Test
     void movesMoneyAndRecordsBalancedPostings() {
@@ -37,7 +46,7 @@ class TransferApiTest {
                 .containsExactly(tuple(alice, -2_500L), tuple(bob, 2_500L));
         assertThat(balance(alice)).isEqualTo(7_500);
         assertThat(balance(bob)).isEqualTo(2_500);
-        assertThat(mvc.get().uri("/api/v1/transfers/{id}", transfer.id())).hasStatusOk();
+        assertThat(client.get("/api/v1/transfers/{id}", transfer.id())).hasStatusOk();
     }
 
     @Test
@@ -105,8 +114,7 @@ class TransferApiTest {
 
     @Test
     void requiresAnIdempotencyKey() {
-        assertThat(mvc.post()
-                        .uri("/api/v1/transfers")
+        assertThat(client.post("/api/v1/transfers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(UUID.randomUUID(), UUID.randomUUID(), 1, "USD")))
                 .hasStatus(400);
@@ -150,8 +158,7 @@ class TransferApiTest {
     }
 
     private UUID open(String kind, String currency) {
-        MvcTestResult result = mvc.post()
-                .uri("/api/v1/accounts")
+        MvcTestResult result = client.post("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name": "test", "currency": "%s", "kind": "%s"}
@@ -162,22 +169,21 @@ class TransferApiTest {
     }
 
     private long balance(UUID account) {
-        MvcTestResult result = mvc.get().uri("/api/v1/accounts/{id}", account).exchange();
+        MvcTestResult result = client.get("/api/v1/accounts/{id}", account).exchange();
         assertThat(result).hasStatusOk();
         return read(result, AccountView.class).balance();
     }
 
     private StatementPage statement(UUID account, long after, int limit) {
-        MvcTestResult result = mvc.get()
-                .uri("/api/v1/accounts/{id}/postings?after={after}&limit={limit}", account, after, limit)
+        MvcTestResult result = client.get(
+                        "/api/v1/accounts/{id}/postings?after={after}&limit={limit}", account, after, limit)
                 .exchange();
         assertThat(result).hasStatusOk();
         return read(result, StatementPage.class);
     }
 
     private MvcTestResult transfer(String key, UUID from, UUID to, long amount, String currency) {
-        return mvc.post()
-                .uri("/api/v1/transfers")
+        return client.post("/api/v1/transfers")
                 .header(TransferController.IDEMPOTENCY_KEY, key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body(from, to, amount, currency))

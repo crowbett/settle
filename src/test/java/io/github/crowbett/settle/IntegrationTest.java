@@ -11,7 +11,11 @@ import org.springframework.context.annotation.Import;
 /** One shared application context and Postgres container for every integration test. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(
+        properties = {
+            "settle.security.clients.seeded-client.secret=seeded-secret",
+            "settle.security.clients.seeded-client.scopes=accounts:read"
+        })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ApiClients.class})
 public @interface IntegrationTest {}

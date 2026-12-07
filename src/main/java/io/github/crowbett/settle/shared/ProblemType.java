@@ -5,6 +5,8 @@ import java.util.Locale;
 
 /** Every domain error the API can return, rendered as an RFC 9457 problem detail. */
 public enum ProblemType {
+    UNAUTHENTICATED(401, "Authentication required"),
+    ACCESS_DENIED(403, "Access denied"),
     ACCOUNT_NOT_FOUND(404, "Account not found"),
     TRANSFER_NOT_FOUND(404, "Transfer not found"),
     INSUFFICIENT_FUNDS(422, "Insufficient funds"),
