@@ -47,3 +47,9 @@ transfers, so history stays append-only.
 - [x] Releases: a `v*` tag runs the gate, smoke-tests the image and publishes `ghcr.io/crowbett/settle:<version>`.
 - [x] Done when: tests prove a racing post and void resolve once, partial posts release the remainder, expired holds
   free their funds, and concurrent holds and transfers never overdraw an account; `v0.2.0` is published.
+
+## v0.2.1: fixes found by tender
+- [ ] A request racing another with the same idempotency key waits for it and replays its transfer. Before, it could be
+  refused instead (insufficient funds, or a hold already resolved), telling a client whose retry succeeded that it
+  failed. Requests take a transaction-scoped advisory lock on their client and key before anything else.
+- [ ] Images for linux/amd64 and linux/arm64, each smoke-tested on its own architecture, under one tag.
