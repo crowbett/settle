@@ -24,9 +24,10 @@ Testcontainers suite, CI.
 - [x] Done when: a Testcontainers Kafka test shows the event arrives after commit, is not sent on rollback, and is
   redelivered after a simulated broker outage.
 
-## M4: observability, performance and packaging
+## M4: observability, performance and packaging (done)
 - [x] Micrometer metrics with a Prometheus endpoint, OpenTelemetry tracing, structured JSON logs.
 - [x] A Gatling (Java DSL) load test; record measured throughput and latency in the README with hardware stated.
 - [x] Container image via `bootBuildImage`; compose file runs the full stack.
 - [x] Draft résumé bullets from the measured results only.
-- [ ] Live deployment only on a free tier and only after the user approves any account signup.
+- [x] Live deployment: decided against. `docker compose --profile app up` is the demo; a public instance would expose
+  the demo admin credentials the README publishes, and free tiers sleep or are too small for Postgres plus Kafka.

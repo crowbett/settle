@@ -13,22 +13,17 @@ Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Kafka · Flyway · Spring Modulit
 - **Exactly once.** `POST /transfers` requires an `Idempotency-Key`: a retry returns the original transfer
   (`Idempotent-Replayed: true`), a different body is rejected, and racing duplicates lose to a unique constraint.
 - **No deadlocks, no overdrafts.** Accounts are row-locked in id order; customer accounts cannot go negative.
-- **The database agrees.** Postgres independently rejects unbalanced transfers (deferred constraint trigger), edits or
-  deletes of history (append-only triggers), negative customer balances and currency mismatches (composite foreign
-  keys). Errors are RFC 9457 problem details, e.g. `/problems/insufficient-funds`.
-- **OAuth2 client credentials** from an embedded Spring Authorization Server. JWT signature, expiry and issuer are
-  checked, and each route's scope before the body is read; unlisted routes are denied.
-- **Tenant isolation.** Clients reach only accounts they opened; others 404 like missing ones. Keys are per client.
+- **The database agrees.** Postgres triggers and constraints also reject unbalanced transfers, edits to history,
+  negative customer balances and currency mismatches. Errors are RFC 9457 problem details.
+- **OAuth2 client credentials** (embedded Authorization Server): scopes checked per route, unlisted routes denied.
+- **Tenant isolation.** Clients reach only accounts they opened (others 404); idempotency keys are per client.
 - **Audit trail.** Each change, and each 401, 403, cross-client 404 and failure, is recorded append-only.
 
 ## Events and operations
 
-- **Transactional outbox.** `TransferCompleted` is stored in the transfer's transaction and sent to Kafka after commit;
-  rollbacks never emit, and failed sends are retried every 30 s until acked.
-- **Idempotent consumer.** The `reporting` module builds per-day volumes a poll at a time, claiming the event ids in the
-  same transaction as their effect, so redeliveries count once. Unreadable records go to a dead-letter topic.
-- **Reconciliation.** Every 5 minutes one SQL snapshot compares each balance with the sum of its postings; a difference
-  shows on a gauge and turns the `reconciliation` health component DOWN.
+- **Transactional outbox.** Events are saved with the transfer and sent to Kafka after commit; failures retry every 30 s.
+- **Idempotent consumer.** Per-day volumes, one transaction per poll; redeliveries count once, bad records go to a DLT.
+- **Reconciliation.** Every 5 minutes one SQL snapshot checks each balance against its postings (gauge, health DOWN).
 - **Observability.** Prometheus metrics (`metrics:read` scope), OpenTelemetry traces through Kafka, JSON logs with ids.
 
 ## Performance
@@ -42,8 +37,8 @@ Gatling on the same machine: closed model, 60 s per run after a warm-up, random 
 | 32                 | 1,576       | 17 ms | 42 ms | 65 ms  | 0      |
 | 64                 | 1,731       | 32 ms | 78 ms | 110 ms | 0      |
 
-After 348,604 transfers: 0 reconciliation mismatches, each transfer counted once by the consumer, which sampled every
-5 s was at most 381 events behind the ledger.
+After 348,604 transfers: 0 reconciliation mismatches and each transfer counted once; sampled every 5 s, the consumer
+was at most 381 events behind the ledger.
 
 ## Run it
 
@@ -61,7 +56,6 @@ USERS=32 ./gradlew gatlingRun    # load test against the running stack
 
 ## Test it
 
-`./gradlew check` runs formatting, Error Prone + NullAway, unit and Testcontainers tests (Postgres, Kafka), and Spring
-Modulith's check that no module (`account`, `transfer`, `reporting`, `audit`, `security`) reaches into another's
-internals. Tests include 2,000 concurrent transfers that must conserve money, 16 racing requests on one idempotency
-key, and a paused Kafka broker whose events must still arrive. CI also smoke-tests the built image over HTTP.
+`./gradlew check` runs formatting, Error Prone + NullAway, unit and Testcontainers tests (Postgres, Kafka) and Spring
+Modulith's module boundaries. Tests include 2,000 concurrent transfers that must conserve money, 16 racing requests on
+one idempotency key and a paused Kafka broker whose events must still arrive. CI also smoke-tests the built image.
