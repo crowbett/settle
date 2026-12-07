@@ -15,13 +15,13 @@ Testcontainers suite, CI.
   same transaction as the change; denied and failed requests are audited too.
 - [x] Done when: tests cover 401, 403, cross-client 404, per-client idempotency, and audit rows for success and denial.
 
-## M3: events and reconciliation
-- [ ] Publish `TransferCompleted` as a Spring Modulith application event inside the transfer transaction (the
+## M3: events and reconciliation (done)
+- [x] Publish `TransferCompleted` as a Spring Modulith application event inside the transfer transaction (the
   `event_publication` table is the transactional outbox), externalised to Kafka.
-- [ ] Consumer side idempotent: at-least-once delivery never double-applies.
-- [ ] Scheduled reconciliation proving every cached balance equals its posting sum, exposed as a metric and a health
+- [x] Consumer side idempotent: at-least-once delivery never double-applies.
+- [x] Scheduled reconciliation proving every cached balance equals its posting sum, exposed as a metric and a health
   indicator.
-- [ ] Done when: a Testcontainers Kafka test shows the event arrives after commit, is not sent on rollback, and is
+- [x] Done when: a Testcontainers Kafka test shows the event arrives after commit, is not sent on rollback, and is
   redelivered after a simulated broker outage.
 
 ## M4: observability, performance and packaging
