@@ -6,6 +6,6 @@ import io.github.crowbett.settle.shared.ProblemType;
 public final class AdminScopeRequiredException extends DomainException {
 
     public AdminScopeRequiredException() {
-        super(ProblemType.ACCESS_DENIED, "Opening a SYSTEM account requires the admin scope");
+        super(ProblemType.ACCESS_DENIED, "Opening a SYSTEM account requires the accounts:system or admin scope");
     }
 }

@@ -21,6 +21,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 class AccountController {
 
     static final String ADMIN_SCOPE = "admin";
+    /** Opening system accounts and nothing more: what a gateway needs for its clearing accounts, without admin. */
+    static final String SYSTEM_ACCOUNTS_SCOPE = "accounts:system";
 
     private final AccountService accounts;
 
@@ -33,11 +35,16 @@ class AccountController {
             @NotNull @IsoCurrency String currency,
             @NotNull AccountKind kind) {}
 
-    /** System accounts (treasury, fees, settlement) can go negative, so opening one also needs the admin scope. */
+    /**
+     * System accounts (treasury, fees, settlement, clearing) can go negative, so opening one also needs the
+     * accounts:system scope, or admin, which includes it.
+     */
     @PostMapping
     ResponseEntity<AccountView> open(
             @Valid @RequestBody OpenAccountRequest request, Authentication caller, UriComponentsBuilder uri) {
-        if (request.kind() == AccountKind.SYSTEM && !hasScope(caller, ADMIN_SCOPE)) {
+        if (request.kind() == AccountKind.SYSTEM
+                && !hasScope(caller, SYSTEM_ACCOUNTS_SCOPE)
+                && !hasScope(caller, ADMIN_SCOPE)) {
             throw new AdminScopeRequiredException();
         }
         AccountView account = accounts.open(caller.getName(), request.name(), request.currency(), request.kind());

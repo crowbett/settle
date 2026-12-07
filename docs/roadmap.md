@@ -53,3 +53,8 @@ transfers, so history stays append-only.
   refused instead (insufficient funds, or a hold already resolved), telling a client whose retry succeeded that it
   failed. Requests take a transaction-scoped advisory lock on their client and key before anything else.
 - [x] Images for linux/amd64 and linux/arm64, each smoke-tested on its own architecture, under one tag.
+
+## v0.3.0: a narrower scope for gateways
+- [x] An `accounts:system` scope opens `SYSTEM` accounts and grants nothing else, so a gateway that needs clearing
+  accounts no longer holds `admin`, which also reads every client's volume. `admin` still opens them.
+- [ ] Published as `v0.3.0`; tender pins it and drops `admin`.

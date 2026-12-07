@@ -134,12 +134,13 @@ class SecurityTest {
     }
 
     @Test
-    void onlyAdminsOpenSystemAccounts() {
+    void onlyAdminsAndSystemAccountClientsOpenSystemAccounts() {
         String system = """
                 {"name": "treasury", "currency": "USD", "kind": "SYSTEM"}
                 """;
         ApiClient customer = clients.register("accounts:write");
         ApiClient admin = clients.register("accounts:write", "admin");
+        ApiClient gateway = clients.register("accounts:write", "accounts:system");
 
         assertProblem(
                 customer.post("/api/v1/accounts")
@@ -152,6 +153,17 @@ class SecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(system))
                 .hasStatus(201);
+        assertThat(gateway.post("/api/v1/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(system))
+                .hasStatus(201);
+    }
+
+    @Test
+    void theSystemAccountsScopeGrantsNothingElseAdminDoes() {
+        ApiClient gateway = clients.register("accounts:read", "accounts:write", "transfers:write", "accounts:system");
+
+        assertProblem(gateway.get("/api/v1/reports/daily-volume").exchange(), 403, "access-denied");
     }
 
     @Test

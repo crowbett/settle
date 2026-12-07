@@ -22,6 +22,7 @@ class OpenApiConfiguration {
         Scopes scopes = new Scopes()
                 .addString("accounts:read", "Read your accounts, statements and transfers")
                 .addString("accounts:write", "Open customer accounts")
+                .addString("accounts:system", "Open system accounts, which may go negative (with accounts:write)")
                 .addString("transfers:write", "Move money out of your accounts")
                 .addString("admin", "Open system accounts and read cross-client reports")
                 .addString("metrics:read", "Scrape /actuator/prometheus");
