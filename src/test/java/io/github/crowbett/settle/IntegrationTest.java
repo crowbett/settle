@@ -20,6 +20,8 @@ import org.springframework.context.annotation.Import;
             "spring.kafka.producer.properties.request.timeout.ms=2000",
             "spring.kafka.producer.properties.max.block.ms=4000",
             "settle.events.redelivery-interval=PT2S",
+            // Tests run the expiry job themselves, at the time they choose.
+            "settle.pending-transfers.expiry-interval=PT24H",
             "management.opentelemetry.tracing.export.schedule-delay=100ms"
         })
 @AutoConfigureMockMvc

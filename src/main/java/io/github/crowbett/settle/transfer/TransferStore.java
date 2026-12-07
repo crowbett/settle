@@ -111,6 +111,29 @@ class TransferStore {
     }
 
     /**
+     * Expires a pending transfer whose timeout has passed by {@code now}, releasing all it reserved. Returns empty if
+     * it was resolved first or has not expired. The expiry belongs to the client that created the pending transfer,
+     * under a random idempotency key, since no request names it and none can replay it; the audit trail records the
+     * system as its actor.
+     */
+    @Transactional
+    Optional<TransferView> expire(UUID pendingId, Instant now) {
+        if (!openPending.claimExpired(pendingId, now)) {
+            return Optional.empty();
+        }
+        Transfer pending = transfers
+                .findById(pendingId)
+                .orElseThrow(() -> new IllegalStateException("open pending transfer " + pendingId + " is missing"));
+        String requestHash =
+                Fingerprints.sha256(String.join("\u001f", TransferType.EXPIRY.name(), pendingId.toString()));
+        Transfer expiry = pending.resolve(
+                TransferType.EXPIRY, pending.amount(), UUID.randomUUID().toString(), requestHash, now);
+        TransferView expired = settle(pending, expiry);
+        audit.record(AuditEvent.success(AuditEvent.SYSTEM, "transfer.expire", "transfer/" + expired.id()));
+        return Optional.of(expired);
+    }
+
+    /**
      * Releases everything {@code pending} reserved, moves the resolution's amount if it is a post, and journals the
      * resolution, publishing {@link TransferCompleted} for a post. The caller has claimed {@code pending}.
      */

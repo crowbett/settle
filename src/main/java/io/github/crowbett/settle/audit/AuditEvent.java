@@ -16,6 +16,9 @@ public record AuditEvent(
 
     public static final String ANONYMOUS = "anonymous";
 
+    /** The actor for changes settle makes on its own schedule, such as expiring pending transfers. */
+    public static final String SYSTEM = "system";
+
     public static AuditEvent success(String actor, String action, String resource) {
         return new AuditEvent(actor, action, resource, AuditOutcome.SUCCESS, null);
     }
