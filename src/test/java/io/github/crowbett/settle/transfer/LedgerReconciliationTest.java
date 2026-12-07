@@ -7,6 +7,7 @@ import io.github.crowbett.settle.account.AccountKind;
 import io.github.crowbett.settle.account.AccountService;
 import io.github.crowbett.settle.account.InsufficientFundsException;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -52,7 +53,8 @@ class LedgerReconciliationTest {
         try {
             LedgerReconciliation.Result result = reconciliation.reconcile();
 
-            assertThat(result.mismatches()).containsExactly(new LedgerReconciliation.Mismatch(alice, 11, 10));
+            assertThat(result.mismatches())
+                    .containsExactly(new LedgerReconciliation.Mismatch(alice, 11, 10, 0, 0, 0, 0));
             assertThat(result.mismatchedAccounts()).isEqualTo(1);
             assertThat(reconciliation.health().getStatus()).isEqualTo(Status.DOWN);
             assertThat(meters.get(LedgerReconciliation.MISMATCH_METRIC).gauge().value())
@@ -65,6 +67,28 @@ class LedgerReconciliationTest {
         assertThat(reconciliation.health().getStatus()).isEqualTo(Status.UP);
         assertThat(meters.get(LedgerReconciliation.MISMATCH_METRIC).gauge().value())
                 .isZero();
+    }
+
+    @Test
+    void pendingTotalsThatDisagreeWithUnresolvedPendingTransfersAreReported() {
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
+        UUID bob = accounts.open(CLIENT, "bob", "USD", AccountKind.CUSTOMER).id();
+        pay(treasury, alice, 1_000);
+        hold(alice, bob, 600);
+        TransferView resolved = hold(alice, bob, 50);
+        transfers.voidPending(CLIENT, UUID.randomUUID().toString(), resolved.id());
+
+        corruptPending(bob, 1);
+        try {
+            assertThat(reconciliation.reconcile().mismatches())
+                    .containsExactly(new LedgerReconciliation.Mismatch(bob, 0, 0, 0, 0, 601, 600));
+        } finally {
+            corruptPending(bob, -1);
+        }
+
+        assertThat(reconciliation.reconcile().mismatchedAccounts()).isZero();
     }
 
     @Test
@@ -94,15 +118,42 @@ class LedgerReconciliationTest {
         assertThat(mismatchesSeen).containsOnly(0L);
     }
 
+    /** An immediate transfer, or a hold that is then posted in part or voided. */
     private void randomTransfer(List<UUID> customers) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         int from = random.nextInt(customers.size());
         int to = (from + 1 + random.nextInt(customers.size() - 1)) % customers.size();
+        long amount = 1L + random.nextInt(100);
         try {
-            pay(customers.get(from), customers.get(to), 1L + random.nextInt(100));
+            if (random.nextBoolean()) {
+                pay(customers.get(from), customers.get(to), amount);
+                return;
+            }
+            TransferView pending = hold(customers.get(from), customers.get(to), amount);
+            if (random.nextBoolean()) {
+                transfers.post(CLIENT, UUID.randomUUID().toString(), pending.id(), 1L + random.nextLong(amount));
+            } else {
+                transfers.voidPending(CLIENT, UUID.randomUUID().toString(), pending.id());
+            }
         } catch (InsufficientFundsException e) {
             // Expected now and then; the transfer is refused and nothing moves.
         }
+    }
+
+    private TransferView hold(UUID from, UUID to, long amount) {
+        return transfers
+                .create(
+                        CLIENT,
+                        UUID.randomUUID().toString(),
+                        CreateTransfer.pending(from, to, amount, "USD", null, Duration.ofHours(1)))
+                .transfer();
+    }
+
+    private void corruptPending(UUID account, long delta) {
+        jdbc.sql("update account set pending_credits = pending_credits + :delta where id = :id")
+                .param("delta", delta)
+                .param("id", account)
+                .update();
     }
 
     private void pay(UUID from, UUID to, long amount) {
