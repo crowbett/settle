@@ -15,6 +15,11 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+  flyway:
+    postgresql:
+      # Hold Flyway's advisory lock per session, not per transaction: a transactional lock keeps a transaction open for
+      # the whole run, and CREATE INDEX CONCURRENTLY waits for every open transaction, so it would wait forever.
+      transactional-lock: false
   mvc:
     problemdetails:
       enabled: true

@@ -61,8 +61,8 @@ public class AccountService {
     }
 
     /**
-     * Locks every account involved, then applies all changes or none. Must run inside the caller's transaction so the
-     * balance updates commit atomically with whatever records them.
+     * Locks every account involved, applies all changes, then checks each account's limits on the result: all changes
+     * or none. Must run inside the caller's transaction so the updates commit atomically with whatever records them.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void applyBalanceChanges(List<BalanceChange> changes) {
@@ -75,7 +75,8 @@ public class AccountService {
             if (account == null) {
                 throw new AccountNotFoundException(change.accountId());
             }
-            account.apply(change.delta());
+            account.apply(change);
         }
+        locked.values().forEach(Account::checkLimits);
     }
 }

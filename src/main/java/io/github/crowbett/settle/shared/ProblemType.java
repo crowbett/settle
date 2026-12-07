@@ -12,7 +12,11 @@ public enum ProblemType {
     INSUFFICIENT_FUNDS(422, "Insufficient funds"),
     CURRENCY_MISMATCH(422, "Currency mismatch"),
     SAME_ACCOUNT(422, "Source and destination are the same account"),
-    IDEMPOTENCY_KEY_REUSED(422, "Idempotency key reused with a different request");
+    IDEMPOTENCY_KEY_REUSED(422, "Idempotency key reused with a different request"),
+    TRANSFER_NOT_PENDING(409, "Transfer is not pending"),
+    PENDING_TRANSFER_RESOLVED(409, "Pending transfer already resolved"),
+    PENDING_TRANSFER_EXPIRED(409, "Pending transfer expired"),
+    AMOUNT_EXCEEDS_PENDING(422, "Amount exceeds the pending amount");
 
     private final int status;
     private final String title;

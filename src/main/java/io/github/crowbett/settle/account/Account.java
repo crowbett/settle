@@ -41,6 +41,14 @@ class Account {
     @Column(nullable = false)
     private long balance;
 
+    /** Money reserved for pending transfers out of this account, not yet posted or released. */
+    @Column(name = "pending_debits", nullable = false)
+    private long pendingDebits;
+
+    /** Money pending transfers into this account would bring, if posted. */
+    @Column(name = "pending_credits", nullable = false)
+    private long pendingCredits;
+
     @Version
     private long version;
 
@@ -69,20 +77,40 @@ class Account {
         return ownerId.equals(clientId);
     }
 
-    Money balance() {
-        return Money.of(balance, currency);
+    /**
+     * Applies a signed change without checking limits, so that several changes to one account can be applied before
+     * {@link #checkLimits()} judges the result. Throws {@link io.github.crowbett.settle.shared.CurrencyMismatchException}
+     * if the change is in another currency.
+     */
+    void apply(BalanceChange change) {
+        balance = money(balance).plus(change.balance()).amount();
+        pendingDebits = money(pendingDebits).plus(change.pendingDebits()).amount();
+        pendingCredits = money(pendingCredits).plus(change.pendingCredits()).amount();
     }
 
-    /** Applies a signed change; customer accounts reject any change that would overdraw them. */
-    void apply(Money delta) {
-        Money next = balance().plus(delta);
-        if (kind == AccountKind.CUSTOMER && next.isNegative()) {
+    /**
+     * A customer account can never spend more than its available balance: what it holds minus what pending transfers
+     * have reserved. A release of more than was reserved is a bug, not a business error.
+     */
+    void checkLimits() {
+        if (pendingDebits < 0 || pendingCredits < 0) {
+            throw new IllegalStateException("Account " + id() + " would release more than its pending transfers hold");
+        }
+        if (kind == AccountKind.CUSTOMER && available() < 0) {
             throw new InsufficientFundsException(id());
         }
-        balance = next.amount();
+    }
+
+    private long available() {
+        return Math.subtractExact(balance, pendingDebits);
+    }
+
+    private Money money(long amount) {
+        return Money.of(amount, currency);
     }
 
     AccountView toView() {
-        return new AccountView(id(), name, currency, kind, balance, createdAt);
+        return new AccountView(
+                id(), name, currency, kind, balance, createdAt, pendingDebits, pendingCredits, available());
     }
 }

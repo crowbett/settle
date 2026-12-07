@@ -9,6 +9,10 @@ public record Money(long amount, Currency currency) {
         return new Money(amount, Currency.getInstance(currencyCode));
     }
 
+    public static Money zero(Currency currency) {
+        return new Money(0, currency);
+    }
+
     public Money plus(Money other) {
         if (!currency.equals(other.currency)) {
             throw new CurrencyMismatchException(currency.getCurrencyCode(), other.currency.getCurrencyCode());

@@ -272,7 +272,7 @@ class DailyVolumeTest {
     private static TransferCompleted eventOn(LocalDate day, long amount) {
         Instant at = day.atTime(12, 0).toInstant(ZoneOffset.UTC);
         return new TransferCompleted(
-                UUID.randomUUID(), "volume-test", UUID.randomUUID(), UUID.randomUUID(), amount, "USD", at);
+                UUID.randomUUID(), "volume-test", UUID.randomUUID(), UUID.randomUUID(), amount, "USD", at, null);
     }
 
     private static LocalDate uniqueDay() {

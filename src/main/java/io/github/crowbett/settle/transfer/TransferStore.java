@@ -6,6 +6,8 @@ import io.github.crowbett.settle.audit.AuditEvent;
 import io.github.crowbett.settle.audit.AuditLog;
 import io.github.crowbett.settle.shared.Money;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +24,7 @@ class TransferStore {
 
     private final TransferRepository transfers;
     private final PostingRepository postings;
+    private final OpenPendingTransfers openPending;
     private final AccountService accounts;
     private final AuditLog audit;
     private final ApplicationEventPublisher events;
@@ -30,12 +33,14 @@ class TransferStore {
     TransferStore(
             TransferRepository transfers,
             PostingRepository postings,
+            OpenPendingTransfers openPending,
             AccountService accounts,
             AuditLog audit,
             ApplicationEventPublisher events,
             Clock clock) {
         this.transfers = transfers;
         this.postings = postings;
+        this.openPending = openPending;
         this.accounts = accounts;
         this.audit = audit;
         this.events = events;
@@ -43,21 +48,88 @@ class TransferStore {
     }
 
     /**
-     * Moves the money, journals it, records it in the audit trail and publishes {@link TransferCompleted}, all in one
-     * transaction.
+     * Moves the money, or for a pending transfer reserves it, journals it and records it in the audit trail, all in
+     * one transaction, publishing {@link TransferCompleted} if money moved.
      */
     @Transactional
     TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
         accounts.requireOwned(command.sourceAccountId(), clientId);
         Money amount = Money.of(command.amount(), command.currency());
-        accounts.applyBalanceChanges(List.of(
-                new BalanceChange(command.sourceAccountId(), amount.negate()),
-                new BalanceChange(command.destinationAccountId(), amount)));
-        Transfer transfer = new Transfer(clientId, idempotencyKey, requestHash, command, clock.instant());
-        TransferView created = transfers.saveAndFlush(transfer).toView();
+        Transfer transfer = Transfer.create(clientId, idempotencyKey, requestHash, command, clock.instant());
+        if (transfer.type() == TransferType.PENDING) {
+            accounts.applyBalanceChanges(List.of(
+                    BalanceChange.pendingDebit(command.sourceAccountId(), amount),
+                    BalanceChange.pendingCredit(command.destinationAccountId(), amount)));
+        } else {
+            accounts.applyBalanceChanges(List.of(
+                    BalanceChange.posted(command.sourceAccountId(), amount.negate()),
+                    BalanceChange.posted(command.destinationAccountId(), amount)));
+        }
+        Transfer saved = transfers.saveAndFlush(transfer);
+        TransferView created = saved.toView();
+        if (saved.type() == TransferType.PENDING) {
+            openPending.add(created.id(), saved.expiresAt());
+        } else {
+            events.publishEvent(TransferCompleted.of(clientId, created));
+        }
         audit.record(AuditEvent.success(clientId, "transfer.create", "transfer/" + created.id()));
-        events.publishEvent(TransferCompleted.of(clientId, created));
         return created;
+    }
+
+    /**
+     * Posts or voids a pending transfer the client owns, in one transaction: claims it, releases what it reserved,
+     * moves the posted amount, and journals the resolution. Throws if it is not pending, already resolved, expired, or
+     * the post asks for more than it holds.
+     */
+    @Transactional
+    TransferView resolve(String clientId, String idempotencyKey, String requestHash, ResolvePendingTransfer command) {
+        UUID pendingId = command.pendingId();
+        Transfer pending = transfers.findById(pendingId).orElseThrow(() -> new TransferNotFoundException(pendingId));
+        if (!accounts.ownsAny(clientId, List.of(pending.sourceAccountId()))) {
+            throw TransferNotFoundException.concealingDenial(pendingId);
+        }
+        if (pending.type() != TransferType.PENDING) {
+            throw new TransferNotPendingException(pendingId, pending.type());
+        }
+        if (!openPending.claim(pendingId)) {
+            throw new PendingTransferResolvedException(
+                    pendingId, findResolution(pendingId).orElse(null));
+        }
+        Instant now = clock.instant();
+        if (!now.isBefore(pending.expiresAt())) {
+            throw new PendingTransferExpiredException(pendingId, pending.expiresAt());
+        }
+        long amount = command.amount() == null ? pending.amount() : command.amount();
+        if (amount > pending.amount()) {
+            throw new AmountExceedsPendingException(pendingId, amount, pending.amount());
+        }
+        TransferView resolution =
+                settle(pending, pending.resolve(command.type(), amount, idempotencyKey, requestHash, now));
+        String action = command.type() == TransferType.POST ? "transfer.post" : "transfer.void";
+        audit.record(AuditEvent.success(clientId, action, "transfer/" + resolution.id()));
+        return resolution;
+    }
+
+    /**
+     * Releases everything {@code pending} reserved, moves the resolution's amount if it is a post, and journals the
+     * resolution, publishing {@link TransferCompleted} for a post. The caller has claimed {@code pending}.
+     */
+    private TransferView settle(Transfer pending, Transfer resolution) {
+        Money reserved = Money.of(pending.amount(), pending.currency());
+        List<BalanceChange> changes = new ArrayList<>(List.of(
+                BalanceChange.pendingDebit(pending.sourceAccountId(), reserved.negate()),
+                BalanceChange.pendingCredit(pending.destinationAccountId(), reserved.negate())));
+        if (resolution.type().movesMoney()) {
+            Money moved = Money.of(resolution.amount(), resolution.currency());
+            changes.add(BalanceChange.posted(pending.sourceAccountId(), moved.negate()));
+            changes.add(BalanceChange.posted(pending.destinationAccountId(), moved));
+        }
+        accounts.applyBalanceChanges(changes);
+        TransferView saved = transfers.saveAndFlush(resolution).toView();
+        if (resolution.type().movesMoney()) {
+            events.publishEvent(TransferCompleted.of(pending.clientId(), saved));
+        }
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +142,11 @@ class TransferStore {
     @Transactional(readOnly = true)
     Optional<TransferView> findById(UUID id) {
         return transfers.findWithPostingsById(id).map(Transfer::toView);
+    }
+
+    @Transactional(readOnly = true)
+    Optional<TransferView> findResolution(UUID pendingId) {
+        return transfers.findByPendingId(pendingId).map(Transfer::toView);
     }
 
     @Transactional(readOnly = true)
