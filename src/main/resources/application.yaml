@@ -19,6 +19,9 @@ spring:
     problemdetails:
       enabled: true
   kafka:
+    consumer:
+      # A new consumer group starts from the first retained event, so a read model can be rebuilt by replaying.
+      auto-offset-reset: earliest
     producer:
       properties:
         # Give up on a send after 30 s, so an unreachable broker fails the publication for redelivery instead of
