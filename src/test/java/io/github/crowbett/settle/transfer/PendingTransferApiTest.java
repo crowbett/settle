@@ -70,6 +70,18 @@ class PendingTransferApiTest {
     }
 
     @Test
+    void aTransferAnswersWithTheInstantsItStores() {
+        // Linux clocks tick in nanoseconds and Postgres keeps microseconds; one nanosecond makes any clock do so.
+        clock.advance(Duration.ofNanos(1));
+        TransferView created = read(hold(key(), alice, bob, 100, HOUR), TransferView.class);
+
+        TransferView stored =
+                read(client.get("/api/v1/transfers/{id}", created.id()).exchange(), TransferView.class);
+        assertThat(stored.createdAt()).isEqualTo(created.createdAt());
+        assertThat(stored.expiresAt()).isEqualTo(created.expiresAt());
+    }
+
+    @Test
     void reservedMoneyCannotBeSpentTwice() {
         hold(key(), alice, bob, 600, HOUR);
 

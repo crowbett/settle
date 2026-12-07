@@ -100,10 +100,12 @@ class Transfer {
         this.amount = amount;
         this.currency = currency;
         this.description = description;
-        this.createdAt = createdAt;
+        // Postgres keeps microseconds. Truncating here keeps what is stored equal to what this instance and its
+        // response carry, and makes "now >= expires_at" come out the same in Java and in the database's triggers.
+        this.createdAt = createdAt.truncatedTo(ChronoUnit.MICROS);
         if (type.movesMoney()) {
-            postings.add(new Posting(this, sourceAccountId, -amount, currency, createdAt));
-            postings.add(new Posting(this, destinationAccountId, amount, currency, createdAt));
+            postings.add(new Posting(this, sourceAccountId, -amount, currency, this.createdAt));
+            postings.add(new Posting(this, destinationAccountId, amount, currency, this.createdAt));
         }
     }
 
@@ -122,8 +124,7 @@ class Transfer {
                 command.description(),
                 createdAt);
         if (command.timeout() != null) {
-            // Postgres keeps microseconds; truncating keeps the stored deadline equal to this one.
-            transfer.expiresAt = createdAt.plus(command.timeout()).truncatedTo(ChronoUnit.MICROS);
+            transfer.expiresAt = transfer.createdAt.plus(command.timeout()).truncatedTo(ChronoUnit.MICROS);
         }
         return transfer;
     }
