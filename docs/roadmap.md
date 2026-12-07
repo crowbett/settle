@@ -35,15 +35,15 @@ Testcontainers suite, CI.
 ## M5: two-phase transfers and releases
 Holds for the payment gateway (`tender`): reserve funds now, move them later or give them back. Modelled on two-phase
 transfers, so history stays append-only.
-- [ ] `POST /transfers` with `"pending": true` and a timeout reserves the amount without moving it. Accounts track
+- [x] `POST /transfers` with `"pending": true` and a timeout reserves the amount without moving it. Accounts track
   `pending_debits` and `pending_credits`, and a customer's balance minus its pending debits can never go negative
   (check constraint).
-- [ ] Resolving a pending transfer is a new transfer that references it: `POST /transfers/{id}/post` (optionally a
+- [x] Resolving a pending transfer is a new transfer that references it: `POST /transfers/{id}/post` (optionally a
   smaller amount; the rest is released) or `POST /transfers/{id}/void`. A unique index lets each pending transfer
   resolve once, so a racing post and void cannot both win; the loser gets a 409 problem.
-- [ ] Expiry: a scheduled job voids pending transfers past their timeout, and posting one after its timeout is refused.
-- [ ] Events for pending, posted and voided transfers; the daily volume report counts posted money only.
-- [ ] Reconciliation also checks each account's pending totals against its unresolved pending transfers.
+- [x] Expiry: a scheduled job expires pending transfers past their timeout, and posting one after its timeout is refused.
+- [x] Events for pending, posted and voided transfers; the daily volume report counts posted money only.
+- [x] Reconciliation also checks each account's pending totals against its unresolved pending transfers.
 - [ ] Releases: a `v*` tag runs the gate, smoke-tests the image and publishes `ghcr.io/crowbett/settle:<version>`.
 - [ ] Done when: tests prove a racing post and void resolve once, partial posts release the remainder, expired holds
   free their funds, and concurrent holds and transfers never overdraw an account; `v0.2.0` is published.

@@ -13,8 +13,9 @@ Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Kafka · Flyway · Spring Modulit
 - **Exactly once.** `POST /transfers` requires an `Idempotency-Key`: a retry returns the original transfer
   (`Idempotent-Replayed: true`), a different body is rejected, and racing duplicates lose to a unique constraint.
 - **No deadlocks, no overdrafts.** Accounts are row-locked in id order; customer accounts cannot go negative.
+- **Holds.** A pending transfer reserves funds until posted (in full or part), voided or expired, and resolves once.
 - **The database agrees.** Postgres triggers and constraints also reject unbalanced transfers, edits to history,
-  negative customer balances and currency mismatches. Errors are RFC 9457 problem details.
+  spending held money, a hold resolved twice and currency mismatches. Errors are RFC 9457 problem details.
 - **OAuth2 client credentials** (embedded Authorization Server): scopes checked per route, unlisted routes denied.
 - **Tenant isolation.** Clients reach only accounts they opened (others 404); idempotency keys are per client.
 - **Audit trail.** Each change, and each 401, 403, cross-client 404 and failure, is recorded append-only.
@@ -22,8 +23,9 @@ Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Kafka · Flyway · Spring Modulit
 ## Events and operations
 
 - **Transactional outbox.** Events are saved with the transfer and sent to Kafka after commit; failures retry every 30 s.
+  Moved money goes to `settle.transfers`; each hold's life (created, posted, voided, expired) to its own topic.
 - **Idempotent consumer.** Per-day volumes, one transaction per poll; redeliveries count once, bad records go to a DLT.
-- **Reconciliation.** Every 5 minutes one SQL snapshot checks each balance against its postings (gauge, health DOWN).
+- **Reconciliation.** Every 5 minutes one SQL snapshot checks balances and holds against the journal (gauge, health).
 - **Observability.** Prometheus metrics (`metrics:read` scope), OpenTelemetry traces through Kafka, JSON logs with ids.
 
 ## Performance
@@ -33,12 +35,11 @@ Gatling on the same machine: closed model, 60 s per run after a warm-up, random 
 
 | Concurrent clients | Transfers/s | p50   | p95   | p99    | Failed |
 |--------------------|-------------|-------|-------|--------|--------|
-| 16                 | 1,678       | 8 ms  | 16 ms | 22 ms  | 0      |
-| 32                 | 1,576       | 17 ms | 42 ms | 65 ms  | 0      |
-| 64                 | 1,731       | 32 ms | 78 ms | 110 ms | 0      |
+| 16                 | 1,658       | 8 ms  | 17 ms | 24 ms  | 0      |
+| 32                 | 1,590       | 17 ms | 41 ms | 64 ms  | 0      |
+| 64                 | 1,622       | 32 ms | 85 ms | 126 ms | 0      |
 
-After 348,604 transfers: 0 reconciliation mismatches and each transfer counted once; sampled every 5 s, the consumer
-was at most 381 events behind the ledger.
+After 337,711 transfers: 0 balance mismatches, each counted once; sampled every 5 s, the consumer lagged ≤ 269 events.
 
 ## Run it
 
@@ -51,11 +52,10 @@ TOKEN=$(curl -s -u demo-admin:demo-admin-secret -d grant_type=client_credentials
   -d 'scope=accounts:read accounts:write transfers:write admin' localhost:8080/oauth2/token | jq -r .access_token)
 curl -X POST localhost:8080/api/v1/transfers -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: 7f1c…' -d '{"sourceAccountId":"…","destinationAccountId":"…","amount":2500,"currency":"USD"}'
-USERS=32 ./gradlew gatlingRun    # load test against the running stack
 ```
 
 ## Test it
 
 `./gradlew check` runs formatting, Error Prone + NullAway, unit and Testcontainers tests (Postgres, Kafka) and Spring
-Modulith's module boundaries. Tests include 2,000 concurrent transfers that must conserve money, 16 racing requests on
-one idempotency key and a paused Kafka broker whose events must still arrive. CI also smoke-tests the built image.
+Modulith's module boundaries. Tests include 2,000 concurrent transfers and holds that must never overdraw, racing posts
+and voids, 16 racing requests on one key and a paused Kafka broker whose events must still arrive.
