@@ -44,7 +44,7 @@ After 337,711 transfers: 0 balance mismatches, each counted once; sampled every 
 ## Run it
 
 Needs JDK 25 (`mise install`) and Docker. Amounts are integers in minor units (2500 = $25.00). Each `v*` tag publishes
-a gated, smoke-tested image: `docker pull ghcr.io/crowbett/settle:0.2.1`.
+a gated, smoke-tested image: `docker pull ghcr.io/crowbett/settle:0.3.0`.
 
 ```sh
 ./gradlew bootRun     # Postgres and Kafka from compose.yaml, API on :8080, demo clients, /swagger-ui.html
