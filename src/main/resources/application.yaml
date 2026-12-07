@@ -19,6 +19,12 @@ spring:
     problemdetails:
       enabled: true
   kafka:
+    # Producer and consumer spans; the trace context travels in the record headers, so a consumer continues the trace
+    # of the request that moved the money.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     consumer:
       # A new consumer group starts from the first retained event, so a read model can be rebuilt by replaying.
       auto-offset-reset: earliest
@@ -45,6 +51,16 @@ spring:
         issuer: ${SETTLE_ISSUER:http://localhost:8080}
 
 management:
+  tracing:
+    sampling:
+      # A caller's sampled traceparent is always honoured; otherwise one request in ten is traced.
+      probability: 0.1
+  otlp:
+    metrics:
+      export:
+        # Metrics are scraped from /actuator/prometheus. OTLP carries traces only, to the collector named by
+        # MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT.
+        enabled: false
   endpoints:
     web:
       exposure:

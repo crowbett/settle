@@ -19,8 +19,9 @@ import org.springframework.context.annotation.Import;
             "spring.kafka.producer.properties.delivery.timeout.ms=4000",
             "spring.kafka.producer.properties.request.timeout.ms=2000",
             "spring.kafka.producer.properties.max.block.ms=4000",
-            "settle.events.redelivery-interval=PT2S"
+            "settle.events.redelivery-interval=PT2S",
+            "management.opentelemetry.tracing.export.schedule-delay=100ms"
         })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, ApiClients.class})
+@Import({TestcontainersConfiguration.class, ApiClients.class, InMemoryTracing.class})
 public @interface IntegrationTest {}
