@@ -38,13 +38,16 @@ public class TransferService {
         }
     }
 
-    public TransferView get(UUID id) {
-        return store.findById(id).orElseThrow(() -> new TransferNotFoundException(id));
+    /** A transfer is visible to the owners of its two accounts and reported as missing to everyone else. */
+    public TransferView get(UUID id, String clientId) {
+        return store.findById(id)
+                .filter(t -> accounts.ownsAny(clientId, List.of(t.sourceAccountId(), t.destinationAccountId())))
+                .orElseThrow(() -> new TransferNotFoundException(id));
     }
 
-    /** Returns up to {@code limit} postings on the account with a posting id greater than {@code after}. */
-    public StatementPage statement(UUID accountId, long after, int limit) {
-        accounts.requireExists(accountId);
+    /** Returns up to {@code limit} postings on the client's account with a posting id greater than {@code after}. */
+    public StatementPage statement(UUID accountId, String clientId, long after, int limit) {
+        accounts.requireOwned(accountId, clientId);
         List<StatementLine> lines = store.statement(accountId, after, limit);
         Long next = lines.size() == limit ? lines.getLast().postingId() : null;
         return new StatementPage(lines, next);

@@ -63,15 +63,16 @@ class TransferController {
     }
 
     @GetMapping("/transfers/{id}")
-    TransferView get(@PathVariable UUID id) {
-        return transfers.get(id);
+    TransferView get(@PathVariable UUID id, Authentication caller) {
+        return transfers.get(id, caller.getName());
     }
 
     @GetMapping("/accounts/{accountId}/postings")
     StatementPage statement(
             @PathVariable UUID accountId,
+            Authentication caller,
             @RequestParam(defaultValue = "0") @Min(0) long after,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
-        return transfers.statement(accountId, after, limit);
+        return transfers.statement(accountId, caller.getName(), after, limit);
     }
 }

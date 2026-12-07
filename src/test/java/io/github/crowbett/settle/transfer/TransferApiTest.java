@@ -88,6 +88,48 @@ class TransferApiTest {
     }
 
     @Test
+    void anotherClientsAccountLooksExactlyLikeAMissingOne() {
+        UUID alice = customer("USD");
+        ApiClient other = clients.registerWithAllScopes();
+
+        MvcTestResult theirs = other.get("/api/v1/accounts/{id}", alice).exchange();
+        MvcTestResult missing =
+                other.get("/api/v1/accounts/{id}", UUID.randomUUID()).exchange();
+
+        assertProblem(theirs, 404, "account-not-found");
+        assertProblem(missing, 404, "account-not-found");
+        assertProblem(other.get("/api/v1/accounts/{id}/postings", alice).exchange(), 404, "account-not-found");
+    }
+
+    @Test
+    void clientsCannotDebitAnotherClientsAccount() {
+        UUID alice = customer("USD");
+        fund(alice, 1_000);
+        ApiClient other = clients.registerWithAllScopes();
+        UUID mallory = open(other, "CUSTOMER", "USD");
+
+        assertProblem(transfer(other, key(), alice, mallory, 500, "USD"), 404, "account-not-found");
+        assertThat(balance(alice)).isEqualTo(1_000);
+        assertThat(balance(other, mallory)).isZero();
+    }
+
+    @Test
+    void clientsCanPayIntoAnotherClientsAccountAndBothSidesSeeTheTransfer() {
+        UUID alice = customer("USD");
+        fund(alice, 1_000);
+        ApiClient payee = clients.registerWithAllScopes();
+        ApiClient bystander = clients.registerWithAllScopes();
+        UUID carol = open(payee, "CUSTOMER", "USD");
+
+        TransferView transfer = read(transfer(key(), alice, carol, 300, "USD"), TransferView.class);
+
+        assertThat(balance(payee, carol)).isEqualTo(300);
+        assertThat(client.get("/api/v1/transfers/{id}", transfer.id())).hasStatusOk();
+        assertThat(payee.get("/api/v1/transfers/{id}", transfer.id())).hasStatusOk();
+        assertProblem(bystander.get("/api/v1/transfers/{id}", transfer.id()).exchange(), 404, "transfer-not-found");
+    }
+
+    @Test
     void reusingAKeyForADifferentRequestIsRejected() {
         UUID alice = customer("USD");
         UUID bob = customer("USD");

@@ -40,11 +40,12 @@ class TransferConcurrencyTest {
 
     @Test
     void concurrentTransfersConserveMoneyAndNeverOverdraw() throws Exception {
-        UUID treasury = accounts.open("treasury", "USD", AccountKind.SYSTEM).id();
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
         List<UUID> customers = new ArrayList<>();
         for (int i = 0; i < CUSTOMERS; i++) {
-            UUID customer =
-                    accounts.open("customer " + i, "USD", AccountKind.CUSTOMER).id();
+            UUID customer = accounts.open(CLIENT, "customer " + i, "USD", AccountKind.CUSTOMER)
+                    .id();
             transfers.create(CLIENT, key(), new CreateTransfer(treasury, customer, OPENING_BALANCE, "USD", null));
             customers.add(customer);
         }
@@ -80,7 +81,7 @@ class TransferConcurrencyTest {
         all.add(treasury);
         long customerTotal = 0;
         for (UUID account : all) {
-            long balance = accounts.get(account).balance();
+            long balance = accounts.get(account, CLIENT).balance();
             assertThat(balance).as("cached balance matches the journal").isEqualTo(postingSum(account));
             if (!account.equals(treasury)) {
                 assertThat(balance).as("customer never overdrawn").isNotNegative();
@@ -88,15 +89,16 @@ class TransferConcurrencyTest {
             }
         }
         assertThat(customerTotal).as("money is conserved").isEqualTo(CUSTOMERS * OPENING_BALANCE);
-        assertThat(accounts.get(treasury).balance()).isEqualTo(-CUSTOMERS * OPENING_BALANCE);
+        assertThat(accounts.get(treasury, CLIENT).balance()).isEqualTo(-CUSTOMERS * OPENING_BALANCE);
         assertThat(transferCount(customers)).isEqualTo(succeeded + CUSTOMERS);
         assertThat(succeeded).as("most transfers should go through").isGreaterThan(TRANSFERS / 2);
     }
 
     @Test
     void racingRequestsWithOneKeyMoveMoneyOnce() throws InterruptedException, ExecutionException {
-        UUID treasury = accounts.open("treasury", "USD", AccountKind.SYSTEM).id();
-        UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
         String key = key();
         CreateTransfer command = new CreateTransfer(treasury, alice, 500, "USD", "payout");
 
@@ -114,7 +116,7 @@ class TransferConcurrencyTest {
         Set<UUID> ids = results.stream().map(r -> r.transfer().id()).collect(Collectors.toSet());
         assertThat(ids).hasSize(1);
         assertThat(results).filteredOn(r -> !r.replayed()).hasSize(1);
-        assertThat(accounts.get(alice).balance()).isEqualTo(500);
+        assertThat(accounts.get(alice, CLIENT).balance()).isEqualTo(500);
     }
 
     private long postingSum(UUID account) {

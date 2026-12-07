@@ -40,14 +40,14 @@ class AccountController {
         if (request.kind() == AccountKind.SYSTEM && !hasScope(caller, ADMIN_SCOPE)) {
             throw new AdminScopeRequiredException();
         }
-        AccountView account = accounts.open(request.name(), request.currency(), request.kind());
+        AccountView account = accounts.open(caller.getName(), request.name(), request.currency(), request.kind());
         return ResponseEntity.created(uri.path("/api/v1/accounts/{id}").build(account.id()))
                 .body(account);
     }
 
     @GetMapping("/{id}")
-    AccountView get(@PathVariable UUID id) {
-        return accounts.get(id);
+    AccountView get(@PathVariable UUID id, Authentication caller) {
+        return accounts.get(id, caller.getName());
     }
 
     private static boolean hasScope(Authentication caller, String scope) {

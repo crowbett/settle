@@ -19,6 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @IntegrationTest
 class LedgerSchemaTest {
 
+    private static final String CLIENT = "schema-test";
+
     @Autowired
     JdbcClient jdbc;
 
@@ -33,8 +35,8 @@ class LedgerSchemaTest {
 
     @Test
     void anUnbalancedTransferFailsAtCommit() {
-        UUID from = accounts.open("from", "USD", AccountKind.SYSTEM).id();
-        UUID to = accounts.open("to", "USD", AccountKind.SYSTEM).id();
+        UUID from = accounts.open(CLIENT, "from", "USD", AccountKind.SYSTEM).id();
+        UUID to = accounts.open(CLIENT, "to", "USD", AccountKind.SYSTEM).id();
         UUID transfer = UUID.randomUUID();
 
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
@@ -59,8 +61,9 @@ class LedgerSchemaTest {
 
     @Test
     void postingsCannotBeEditedOrDeleted() {
-        UUID treasury = accounts.open("treasury", "USD", AccountKind.SYSTEM).id();
-        UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
+        UUID treasury =
+                accounts.open(CLIENT, "treasury", "USD", AccountKind.SYSTEM).id();
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
         transfers.create(
                 "schema-test", UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, 10, "USD", null));
 
@@ -72,12 +75,12 @@ class LedgerSchemaTest {
                         .param(alice)
                         .update())
                 .hasStackTraceContaining("append-only");
-        assertThat(accounts.get(alice).balance()).isEqualTo(10);
+        assertThat(accounts.get(alice, CLIENT).balance()).isEqualTo(10);
     }
 
     @Test
     void customerBalancesCannotGoNegativeEvenByDirectWrite() {
-        UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
+        UUID alice = accounts.open(CLIENT, "alice", "USD", AccountKind.CUSTOMER).id();
 
         assertThatThrownBy(() -> jdbc.sql("update account set balance = -1 where id = ?")
                         .param(alice)

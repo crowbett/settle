@@ -25,6 +25,9 @@ class Account {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private @Nullable UUID id;
 
+    @Column(name = "owner_id", nullable = false, length = 100, updatable = false)
+    private String ownerId;
+
     @Column(nullable = false, length = 100)
     private String name;
 
@@ -47,7 +50,11 @@ class Account {
     /** For JPA only. */
     protected Account() {}
 
-    Account(String name, Currency currency, AccountKind kind, Instant createdAt) {
+    Account(String ownerId, String name, Currency currency, AccountKind kind, Instant createdAt) {
+        if (ownerId.isBlank()) {
+            throw new IllegalArgumentException("an account needs an owner");
+        }
+        this.ownerId = ownerId;
         this.name = name;
         this.currency = currency.getCurrencyCode();
         this.kind = kind;

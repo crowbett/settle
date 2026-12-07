@@ -31,6 +31,7 @@ class TransferStore {
 
     @Transactional
     TransferView insert(String clientId, String idempotencyKey, String requestHash, CreateTransfer command) {
+        accounts.requireOwned(command.sourceAccountId(), clientId);
         Money amount = Money.of(command.amount(), command.currency());
         accounts.applyBalanceChanges(List.of(
                 new BalanceChange(command.sourceAccountId(), amount.negate()),

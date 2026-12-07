@@ -1,6 +1,7 @@
 package io.github.crowbett.settle.account;
 
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
@@ -23,21 +24,30 @@ public class AccountService {
     }
 
     @Transactional
-    public AccountView open(String name, String currencyCode, AccountKind kind) {
-        Account account = new Account(name, Currency.getInstance(currencyCode), kind, clock.instant());
+    public AccountView open(String ownerId, String name, String currencyCode, AccountKind kind) {
+        Account account = new Account(ownerId, name, Currency.getInstance(currencyCode), kind, clock.instant());
         return accounts.save(account).toView();
     }
 
+    /** Another client's account is reported exactly like a missing one, so its existence is not revealed. */
     @Transactional(readOnly = true)
-    public AccountView get(UUID id) {
-        return accounts.findById(id).map(Account::toView).orElseThrow(() -> new AccountNotFoundException(id));
+    public AccountView get(UUID id, String ownerId) {
+        return accounts.findByIdAndOwnerId(id, ownerId)
+                .map(Account::toView)
+                .orElseThrow(() -> new AccountNotFoundException(id));
+    }
+
+    /** Throws {@link AccountNotFoundException} unless {@code ownerId} owns the account. */
+    @Transactional(readOnly = true)
+    public void requireOwned(UUID id, String ownerId) {
+        if (!accounts.existsByIdAndOwnerId(id, ownerId)) {
+            throw new AccountNotFoundException(id);
+        }
     }
 
     @Transactional(readOnly = true)
-    public void requireExists(UUID id) {
-        if (!accounts.existsById(id)) {
-            throw new AccountNotFoundException(id);
-        }
+    public boolean ownsAny(String ownerId, Collection<UUID> ids) {
+        return accounts.existsByIdInAndOwnerId(ids, ownerId);
     }
 
     /**
