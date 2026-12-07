@@ -1,0 +1,95 @@
+package io.github.crowbett.settle.transfer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.crowbett.settle.IntegrationTest;
+import io.github.crowbett.settle.account.AccountKind;
+import io.github.crowbett.settle.account.AccountService;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** The database itself refuses to unbalance or rewrite the journal, even when the application is bypassed. */
+@IntegrationTest
+class LedgerSchemaTest {
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    AccountService accounts;
+
+    @Autowired
+    TransferService transfers;
+
+    @Test
+    void anUnbalancedTransferFailsAtCommit() {
+        UUID from = accounts.open("from", "USD", AccountKind.SYSTEM).id();
+        UUID to = accounts.open("to", "USD", AccountKind.SYSTEM).id();
+        UUID transfer = UUID.randomUUID();
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                    jdbc.sql("""
+                            insert into transfer (id, idempotency_key, request_hash, source_account_id,
+                                destination_account_id, amount, currency, created_at)
+                            values (?, ?, 'x', ?, ?, 10, 'USD', ?)
+                            """)
+                            .params(
+                                    transfer,
+                                    UUID.randomUUID().toString(),
+                                    from,
+                                    to,
+                                    OffsetDateTime.now(ZoneOffset.UTC))
+                            .update();
+                    insertPosting(transfer, from, -10);
+                    insertPosting(transfer, to, 9);
+                }))
+                .isInstanceOf(DataAccessException.class)
+                .hasStackTraceContaining("is not balanced");
+    }
+
+    @Test
+    void postingsCannotBeEditedOrDeleted() {
+        UUID treasury = accounts.open("treasury", "USD", AccountKind.SYSTEM).id();
+        UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
+        transfers.create(UUID.randomUUID().toString(), new CreateTransfer(treasury, alice, 10, "USD", null));
+
+        assertThatThrownBy(() -> jdbc.sql("update posting set amount = amount * 2 where account_id = ?")
+                        .param(alice)
+                        .update())
+                .hasStackTraceContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("delete from transfer where destination_account_id = ?")
+                        .param(alice)
+                        .update())
+                .hasStackTraceContaining("append-only");
+        assertThat(accounts.get(alice).balance()).isEqualTo(10);
+    }
+
+    @Test
+    void customerBalancesCannotGoNegativeEvenByDirectWrite() {
+        UUID alice = accounts.open("alice", "USD", AccountKind.CUSTOMER).id();
+
+        assertThatThrownBy(() -> jdbc.sql("update account set balance = -1 where id = ?")
+                        .param(alice)
+                        .update())
+                .hasStackTraceContaining("customer_balance_non_negative");
+    }
+
+    private void insertPosting(UUID transfer, UUID account, long amount) {
+        jdbc.sql("""
+                insert into posting (id, transfer_id, account_id, amount, currency, created_at)
+                values (nextval('posting_seq'), ?, ?, ?, 'USD', ?)
+                """)
+                .params(transfer, account, amount, OffsetDateTime.now(ZoneOffset.UTC))
+                .update();
+    }
+}

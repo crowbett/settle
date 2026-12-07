@@ -1,0 +1,56 @@
+package io.github.crowbett.settle.transfer;
+
+import io.github.crowbett.settle.account.AccountService;
+import io.github.crowbett.settle.account.BalanceChange;
+import io.github.crowbett.settle.shared.Money;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Transactional persistence for transfers. Kept apart from {@link TransferService} so its transactions are proxied. */
+@Component
+class TransferStore {
+
+    record Stored(TransferView view, String requestHash) {}
+
+    private final TransferRepository transfers;
+    private final PostingRepository postings;
+    private final AccountService accounts;
+    private final Clock clock;
+
+    TransferStore(TransferRepository transfers, PostingRepository postings, AccountService accounts, Clock clock) {
+        this.transfers = transfers;
+        this.postings = postings;
+        this.accounts = accounts;
+        this.clock = clock;
+    }
+
+    @Transactional
+    TransferView insert(String idempotencyKey, String requestHash, CreateTransfer command) {
+        Money amount = Money.of(command.amount(), command.currency());
+        accounts.applyBalanceChanges(List.of(
+                new BalanceChange(command.sourceAccountId(), amount.negate()),
+                new BalanceChange(command.destinationAccountId(), amount)));
+        Transfer transfer = new Transfer(idempotencyKey, requestHash, command, clock.instant());
+        return transfers.saveAndFlush(transfer).toView();
+    }
+
+    @Transactional(readOnly = true)
+    Optional<Stored> findByIdempotencyKey(String idempotencyKey) {
+        return transfers.findByIdempotencyKey(idempotencyKey).map(t -> new Stored(t.toView(), t.requestHash()));
+    }
+
+    @Transactional(readOnly = true)
+    Optional<TransferView> findById(UUID id) {
+        return transfers.findWithPostingsById(id).map(Transfer::toView);
+    }
+
+    @Transactional(readOnly = true)
+    List<StatementLine> statement(UUID accountId, long after, int limit) {
+        return postings.findStatement(accountId, after, Limit.of(limit));
+    }
+}

@@ -1,0 +1,58 @@
+package io.github.crowbett.settle.transfer;
+
+import io.github.crowbett.settle.account.AccountService;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+@Service
+public class TransferService {
+
+    private final TransferStore store;
+    private final AccountService accounts;
+
+    TransferService(TransferStore store, AccountService accounts) {
+        this.store = store;
+        this.accounts = accounts;
+    }
+
+    /**
+     * Moves money exactly once per idempotency key. A retry with the same key and payload returns the original
+     * transfer; the same key with a different payload is rejected. Not transactional itself: when two requests race
+     * on one key, the loser's transaction rolls back on the unique constraint and it then reads the winner's result.
+     */
+    public TransferResult create(String idempotencyKey, CreateTransfer command) {
+        String requestHash = command.fingerprint();
+        var existing = store.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return replay(idempotencyKey, requestHash, existing.get());
+        }
+        try {
+            return new TransferResult(store.insert(idempotencyKey, requestHash, command), false);
+        } catch (DataIntegrityViolationException e) {
+            TransferStore.Stored winner =
+                    store.findByIdempotencyKey(idempotencyKey).orElseThrow(() -> e);
+            return replay(idempotencyKey, requestHash, winner);
+        }
+    }
+
+    public TransferView get(UUID id) {
+        return store.findById(id).orElseThrow(() -> new TransferNotFoundException(id));
+    }
+
+    /** Returns up to {@code limit} postings on the account with a posting id greater than {@code after}. */
+    public StatementPage statement(UUID accountId, long after, int limit) {
+        accounts.requireExists(accountId);
+        List<StatementLine> lines = store.statement(accountId, after, limit);
+        Long next = lines.size() == limit ? lines.getLast().postingId() : null;
+        return new StatementPage(lines, next);
+    }
+
+    private static TransferResult replay(String idempotencyKey, String requestHash, TransferStore.Stored stored) {
+        if (!stored.requestHash().equals(requestHash)) {
+            throw new IdempotencyKeyReusedException(idempotencyKey);
+        }
+        return new TransferResult(stored.view(), true);
+    }
+}

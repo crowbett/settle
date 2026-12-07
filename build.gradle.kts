@@ -70,6 +70,7 @@ tasks.withType<JavaCompile>().configureEach {
         check("NullAway", if (name == "compileJava") CheckSeverity.ERROR else CheckSeverity.OFF)
         option("NullAway:OnlyNullMarked", "true")
         option("NullAway:JSpecifyMode", "true")
+        option("NullAway:ExternalInitAnnotations", "jakarta.persistence.Entity")
     }
 }
 
